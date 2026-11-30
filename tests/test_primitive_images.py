@@ -67,8 +67,8 @@ def test_primitive_images_uses_half_open_ranges_in_deterministic_order():
 
     images = primitive_images(primitive, structure(), ((-1, 2), (0, 1), (0, 1)))
 
-    assert [image.center for image in images] == pytest.approx(
-        [(-2, 0, 0), (0, 0, 0), (2, 0, 0)]
+    assert np.array([image.center for image in images]) == pytest.approx(
+        np.array([(-2, 0, 0), (0, 0, 0), (2, 0, 0)])
     )
 
 
