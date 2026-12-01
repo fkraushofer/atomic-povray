@@ -10,7 +10,29 @@ ControlKind = Literal["boolean", "choice", "color", "number", "vector"]
 
 @dataclass(frozen=True, init=False)
 class Control:
-    """Override presentation defaults for one registered interactive control."""
+    """Override presentation defaults for one registered interactive control.
+
+    Pass instances in the ``controls`` argument of
+    :func:`interactive_render` or
+    :meth:`InteractiveRenderSession.set_controls` in place of a plain
+    control name. A ``Control`` always names one leaf control; namespace
+    names such as ``"camera"`` are only expanded when given as strings.
+    Unset attributes keep the registered defaults.
+
+    Parameters
+    ----------
+    name
+        Registered control name, for example ``"camera.width"``; see
+        :func:`available_controls`.
+    min, max
+        Slider range shown for a numeric control. This does not change
+        the value validation of the registered control. When both are
+        given, ``min`` must be smaller than ``max``.
+    step
+        Positive slider step for a numeric control.
+    label
+        Widget label replacing the registered label.
+    """
 
     name: str
     min: float | None

@@ -25,6 +25,16 @@ def element_labels(atoms: Atoms) -> tuple[str, ...]:
     Numbering follows the ASE atom order, including when atoms of the same
     element are not contiguous. For example, ``O Fe O Fe`` becomes
     ``O1 Fe1 O2 Fe2``.
+
+    Parameters
+    ----------
+    atoms
+        ASE structure whose chemical symbols are numbered.
+
+    Returns
+    -------
+    tuple of str
+        One label per atom, indexed by ASE source index.
     """
 
     counts: dict[str, int] = {}
@@ -85,7 +95,55 @@ def label_atoms(
     The offset is expressed in camera-relative coordinates: image-right,
     image-up, and toward-camera. The same offset is applied to every label.
     Labels are first moved from each atom center to its visible surface using
-    the final resolved atom radius.
+    the final resolved atom radius. Atoms hidden by their resolved style are
+    skipped. Every ``None`` argument falls back to ``profile.labels``.
+
+    Parameters
+    ----------
+    styled
+        Styled geometry produced by :func:`apply_styles`; its resolved atom
+        styles supply visibility and radii.
+    camera
+        Camera that the labels face. Its direction and up hint define the
+        image-right, image-up, and toward-camera axes.
+    labels
+        Callable returning the label text for an :class:`AtomInstance`.
+        An empty string suppresses that label. Defaults to
+        :func:`element_labels` numbering by source index.
+    selection
+        Optional predicate; only atoms for which it returns true are
+        labelled.
+    offset
+        Displacement in Å along image-right, image-up, and toward-camera,
+        applied identically to every label.
+    size
+        Positive text scale in Å; see :class:`TextPrimitive`.
+    thickness
+        Positive extrusion depth in unscaled font units.
+    font
+        Non-empty TrueType font file name or path for POV-Ray.
+    color
+        Text color, combined with a default :class:`Finish`.
+    material
+        Full text material; overrides ``color`` when given.
+    profile
+        Profile supplying the label defaults.
+
+    Returns
+    -------
+    tuple of TextPrimitive
+        One primitive per labelled atom, suitable for ``extra_primitives``
+        in :func:`make_scene`.
+
+    Raises
+    ------
+    TypeError
+        If ``size`` or ``thickness`` is not a real number.
+    ValueError
+        If ``size`` or ``thickness`` is not positive and finite, ``font`` is
+        empty, ``offset`` does not hold three finite values, ``styled`` has
+        no resolved atom styles, or the camera direction is zero or
+        parallel to its up hint.
     """
 
     defaults = profile.labels

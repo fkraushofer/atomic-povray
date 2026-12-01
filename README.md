@@ -18,6 +18,11 @@ atomic-povray generates a POV-Ray SDL file and then executes the POV-Ray engine 
 subprocess to render it. Alternatively, it can write only the SDL file for manual
 rendering.
 
+Full documentation, including a user guide and API reference, is in
+[`docs/`](docs/) and can be built locally with
+`python -m sphinx -b html docs docs/_build/html` after installing the
+`docs` extra (`python -m pip install ".[docs]"`).
+
 ## Features
 
 - [Flexible structure display](#choose-the-displayed-region), including cell

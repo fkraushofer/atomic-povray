@@ -31,6 +31,34 @@ def primitive_images(
     using the same lattice-vector order and sign convention as
     :attr:`DisplayBounds.fractional_ranges`. Each image is translated by
     ``i * a + j * b + k * c`` using the ASE cell in ``structure``.
+    Materials, mesh faces and normals, and text orientation are reused
+    unchanged; only positions are translated.
+
+    Parameters
+    ----------
+    primitive
+        Sphere, cylinder, text, or triangle-mesh primitive to replicate.
+    structure
+        Structure model whose cell vectors define the translations.
+    ranges
+        Three half-open integer ``(minimum, maximum)`` pairs for the a, b,
+        and c images. ``((0, 1), (0, 1), (0, 1))`` returns only the
+        untranslated primitive.
+
+    Returns
+    -------
+    tuple of Primitive
+        Translated copies in lexicographic ``(i, j, k)`` order. Empty if
+        any range is empty.
+
+    Raises
+    ------
+    TypeError
+        If a range endpoint is not an integer or the primitive type is
+        unsupported.
+    ValueError
+        If ``ranges`` does not hold three pairs or a minimum exceeds its
+        maximum.
     """
 
     image_ranges = _validate_image_ranges(ranges)

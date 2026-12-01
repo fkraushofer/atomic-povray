@@ -22,6 +22,23 @@ from ..scene import Scene
 
 @dataclass(frozen=True)
 class RenderTimings:
+    """Wall-clock timings of one interactive render job.
+
+    Parameters
+    ----------
+    generation
+        Request number of the job within its session; later requests
+        have larger numbers.
+    full_quality
+        Whether the job was a full-quality render rather than a preview.
+    scene_export_s
+        Seconds spent writing the ``.pov`` and ``.ini`` files.
+    process_s
+        Seconds spent running the POV-Ray process.
+    total_s
+        Total seconds for the job, including reading the PNG.
+    """
+
     generation: int
     full_quality: bool
     scene_export_s: float
@@ -31,6 +48,22 @@ class RenderTimings:
 
 @dataclass(frozen=True)
 class InteractiveRenderResult:
+    """Image and metadata of one completed interactive render job.
+
+    Parameters
+    ----------
+    png
+        Encoded PNG image data.
+    timings
+        Timings of the job.
+    render_result
+        Paths, command, and process output of the job. Preview jobs run
+        in a temporary directory that is removed after the image is read,
+        so their paths no longer exist. Full-quality jobs write the image
+        and keep the ``.pov`` and ``.ini`` files beside the session
+        output.
+    """
+
     png: bytes
     timings: RenderTimings
     render_result: RenderResult
