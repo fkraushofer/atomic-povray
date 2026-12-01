@@ -4,12 +4,14 @@
 
 `atomic-povray` converts ASE-readable atomic structures into reusable geometry, renderer-independent styled primitives, and POV-Ray scenes. Notebook, standalone-script, and batch workflows share the same public API. The architecture must also remain suitable for later ViPErLEED integration and for external modules that contribute objects such as arrows, unit-cell edges, or isosurfaces.
 
-Read `README.md` for the current API and user-facing workflow before making changes.
+Read `README.md` for an overview and the documentation in `docs/` (user guide and
+API reference) for the current API and user-facing workflow before making
+changes.
 
 ## Start every task by orienting yourself
 
-- Read `README.md`, `pyproject.toml`, and the relevant source and tests before
-  proposing or making changes.
+- Read `README.md`, the relevant `docs/` pages, `pyproject.toml`, and the
+  relevant source and tests before proposing or making changes.
 - Run `git status --short --branch` and preserve all pre-existing user changes.
 - Inspect the configured remotes and current branch rather than assuming that
   the checkout is on `main` or that `main` is the correct base.
@@ -146,7 +148,8 @@ perform a small actual render or exercise an existing notebook/example
 workflow. Do not assume that a surprising visual result is a serializer bug:
 inspect the emitted `.pov` file and effective style values first.
 
-Update the notebook, examples, and README when a public API or documented workflow changes.
+Update the documentation in `docs/`, the notebooks, the examples, and the README
+when a public API or documented workflow changes.
 
 ## Development workflow
 
@@ -177,7 +180,8 @@ Avoid speculative framework work. Implement the smallest complete layer needed f
 ## Definition of done
 
 - Relevant tests pass, or exact test limitations are documented.
-- Public behavior, README text, examples, and notebooks remain consistent.
+- Public behavior, documentation, README text, examples, and notebooks remain
+  consistent.
 - The diff contains only task-relevant changes.
 - Current GitHub state and the PR base were verified rather than assumed.
 - The final report names changed files, validation performed, and any remaining
