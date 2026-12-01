@@ -6,6 +6,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import replace
 from itertools import combinations_with_replacement
 from math import isfinite
+import sys
 from typing import Any
 
 from ase.data import atomic_numbers, covalent_radii
@@ -18,6 +19,10 @@ from .profile import DEFAULT_PROFILE, AtomicPovrayProfile
 
 
 DEFAULT_HYDROGEN_BOND_RULE_ID = "default:hydrogen:O-H"
+
+# ASCII replacements used when the output stream cannot encode the arrows
+# in rule tables, e.g. a redirected Windows console using cp1252.
+_ASCII_FALLBACKS = str.maketrans({"↔": "<->", "→": "->"})
 
 # Candidate pairs follow the broad chemical policy used by VESTA without
 # redistributing its style.ini table: noble gases and metal-metal pairs are
@@ -257,10 +262,12 @@ class BondRuleSet:
     def print_table(self) -> None:
         """Print a plain-text summary of the current bond rules.
 
-        Prints the output of :meth:`format_table`.
+        Prints the output of :meth:`format_table`. If standard output
+        cannot encode the arrows, ASCII ``<->`` and ``->`` are printed
+        instead.
         """
 
-        print(self.format_table())
+        _print_table(self.format_table())
 
 
 class PolyhedronRuleSet:
@@ -445,10 +452,12 @@ class PolyhedronRuleSet:
     def print_table(self) -> None:
         """Print a plain-text summary of the current polyhedron rules.
 
-        Prints the output of :meth:`format_table`.
+        Prints the output of :meth:`format_table`. If standard output
+        cannot encode the arrows, ASCII ``<->`` and ``->`` are printed
+        instead.
         """
 
-        print(self.format_table())
+        _print_table(self.format_table())
 
 
 def get_default_bonds(
@@ -656,6 +665,17 @@ def get_default_polyhedra(
     if print_table:
         rules.print_table()
     return rules
+
+
+def _print_table(text: str) -> None:
+    """Print ``text``, falling back to ASCII arrows for narrow encodings."""
+
+    encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
+    try:
+        text.encode(encoding)
+    except (UnicodeEncodeError, LookupError):
+        text = text.translate(_ASCII_FALLBACKS)
+    print(text)
 
 
 def _extension_description(rule: BondRule) -> str:
