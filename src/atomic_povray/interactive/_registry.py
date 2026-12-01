@@ -714,6 +714,14 @@ def available_controls() -> tuple[str, ...]:
     """Return the static names accepted by :func:`interactive_render`.
 
     Lights may additionally use dynamic ``scene.lights[index].field`` names.
+    The ``controls`` argument also accepts namespace prefixes such as
+    ``"camera"``, ``"scene.light"``, or ``"scene.lights[0]"``, which expand
+    to their applicable leaf controls.
+
+    Returns
+    -------
+    tuple of str
+        Sorted names of all registered leaf controls.
     """
 
     return tuple(sorted(_CONTROL_SPECS))

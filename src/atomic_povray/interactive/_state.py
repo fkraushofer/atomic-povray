@@ -59,7 +59,38 @@ def apply_interactive_values(
     style_config: StyleConfig | None,
     values: Mapping[str, Any],
 ) -> tuple[Scene, StyleConfig | None]:
-    """Apply exported interactive overrides to fresh scene/style objects."""
+    """Apply exported interactive overrides to fresh scene/style objects.
+
+    This replays the values exported by
+    :attr:`InteractiveRenderSession.values` or
+    :meth:`InteractiveRenderSession.as_python` in a script, without a
+    notebook. Values are validated and applied in mapping order. Style
+    overrides only change the returned style configuration; reapply it
+    with :func:`apply_styles` to obtain updated primitives.
+
+    Parameters
+    ----------
+    scene
+        Scene the session started from.
+    style_config
+        Style configuration the session started from, or ``None``.
+    values
+        Control names mapped to their override values. Colors may be
+        :class:`Color` objects or hex strings.
+
+    Returns
+    -------
+    tuple
+        The updated scene and the updated style configuration.
+
+    Raises
+    ------
+    ValueError
+        If a name is unknown, not applicable to the given scene and
+        style, or a value is out of range.
+    TypeError
+        If a value has the wrong type for its control.
+    """
 
     from ._registry import _get_control_spec
 
