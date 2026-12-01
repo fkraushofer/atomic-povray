@@ -36,7 +36,7 @@ The profile sections are {class}`~atomic_povray.GeometryDefaults`,
 | Section | Supplies defaults for | Examples |
 | --- | --- | --- |
 | `geometry` ({class}`~atomic_povray.GeometryDefaults`) | {func}`~atomic_povray.get_default_bonds` | `bond_scale`, `hydrogen_bond_max` |
-| `style` ({class}`~atomic_povray.StyleDefaults`) | {class}`~atomic_povray.StyleConfig` | preset and size scales, bond radius, hydrogen-bond style, polyhedron transparency, finishes, `element_overrides` |
+| `style` ({class}`~atomic_povray.StyleDefaults`) | {class}`~atomic_povray.StyleConfig` | preset and size scales, bond radius, hydrogen-bond style, polyhedron transparency, finishes, `element_overrides`, `coordination_rules` |
 | `scene` ({class}`~atomic_povray.SceneDefaults`) | {class}`~atomic_povray.Camera`, {func}`~atomic_povray.get_default_light`, {func}`~atomic_povray.make_scene` | camera direction, up, width and angle; default-light settings; background color; ambient light |
 | `labels` ({class}`~atomic_povray.LabelDefaults`) | {func}`~atomic_povray.label_atoms` | offset, size, thickness, font, color |
 | `render` ({class}`~atomic_povray.RenderDefaults`) | {class}`~atomic_povray.RenderConfig` | image size, quality, antialiasing, executable, radiosity |
@@ -81,8 +81,9 @@ Atom appearance is resolved with this precedence:
 | 1 (fallback) | ASE color and covalent radius |
 | 2 | profile `element_overrides` |
 | 3 | per-scene `StyleConfig.default_atom` and `elements` |
-| 4 | coordination and ASE-selection rules |
-| 5 | source-atom and displayed-instance overrides |
+| 4 | profile `coordination_rules`, then per-scene `coordination_rules` |
+| 5 | ASE-selection rules |
+| 6 | source-atom and displayed-instance overrides |
 
 Element overrides are partial: changing only Fe's color still uses ASE's Fe
 radius. A per-scene `elements={"Fe": AtomStyle(radius=...)}` likewise retains
@@ -92,6 +93,44 @@ The profile's `atom_size_scale` is independent of these resolved radii and is
 applied to them afterward. Selecting a `preset_style` changes the
 representation but does not replace a profile's `atom_size_scale`; pass
 `atom_size_scale=` directly to `StyleConfig` to override it for one scene.
+
+## Coordination rules in profiles
+
+A profile can carry {class}`~atomic_povray.CoordinationStyleRule` entries, for
+example to give every rendering in a project the same color for tetrahedral and
+octahedral Fe:
+
+```python
+from atomic_povray import AtomStyleOverride, CoordinationStyleRule
+
+MY_PROFILE = replace(
+    MY_PROFILE,
+    style=replace(
+        MY_PROFILE.style,
+        coordination_rules=(
+            CoordinationStyleRule(
+                element="Fe",
+                coordination=4,
+                neighbor_elements={"O"},
+                style=AtomStyleOverride(color=tetrahedral_fe_color),
+            ),
+        ),
+    ),
+)
+```
+
+Profile rules are applied before the `coordination_rules` passed to
+{class}`~atomic_povray.StyleConfig`, so a scene rule matching the same atoms
+wins for every field it sets. The combined order is available as
+{attr}`StyleConfig.all_coordination_rules <atomic_povray.StyleConfig.all_coordination_rules>`.
+Like all coordination rules, profile rules sit above element styles: a profile
+rule for 4-fold Fe overrides a per-scene `elements={"Fe": ...}` color for those
+atoms.
+
+Because a profile is meant to be reused across structures, filter neighbors
+with `neighbor_elements` rather than `bond_rules`. Bond-rule identifiers depend
+on how each structure's bond rules were generated or named, so a `bond_rules`
+filter that matches in one structure may silently match nothing in another.
 
 ## View variants
 

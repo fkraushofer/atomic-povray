@@ -9,6 +9,7 @@ from numbers import Real
 from types import MappingProxyType
 
 from . import _defaults
+from ._atom_styles import CoordinationStyleRule
 from .model import Vec3
 from .primitives import Color, Finish
 from .radiosity import Radiosity
@@ -107,12 +108,19 @@ class StyleDefaults:
         Default :class:`Finish` for polyhedra.
     element_overrides
         Mapping from element symbol to :class:`ElementOverride`.
+    coordination_rules
+        :class:`CoordinationStyleRule` overrides applied before the
+        ``coordination_rules`` of a :class:`StyleConfig` using this profile.
+        Any iterable is converted to a tuple. Prefer ``neighbor_elements``
+        over ``bond_rules`` filters, because bond-rule identifiers may differ
+        between structures.
 
     Raises
     ------
     TypeError
         If ``element_overrides`` does not map strings to
-        :class:`ElementOverride` values.
+        :class:`ElementOverride` values, or ``coordination_rules`` contains
+        anything other than :class:`CoordinationStyleRule` instances.
     """
 
     preset_style: str = _defaults.DEFAULT_PRESET_STYLE
@@ -132,6 +140,7 @@ class StyleDefaults:
     bond_finish: Finish = _defaults.DEFAULT_BOND_FINISH
     polyhedron_finish: Finish = _defaults.DEFAULT_POLYHEDRON_FINISH
     element_overrides: Mapping[str, ElementOverride] = field(default_factory=dict)
+    coordination_rules: tuple[CoordinationStyleRule, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -148,6 +157,12 @@ class StyleDefaults:
                 "element_overrides must map symbols to ElementOverride values"
             )
         object.__setattr__(self, "element_overrides", MappingProxyType(overrides))
+        rules = tuple(self.coordination_rules)
+        if not all(isinstance(rule, CoordinationStyleRule) for rule in rules):
+            raise TypeError(
+                "coordination_rules must contain CoordinationStyleRule values"
+            )
+        object.__setattr__(self, "coordination_rules", rules)
 
 
 @dataclass(frozen=True)

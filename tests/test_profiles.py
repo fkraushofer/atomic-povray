@@ -7,10 +7,14 @@ from ase import Atoms
 
 from atomic_povray import (
     DEFAULT_PROFILE,
+    AtomKey,
     AtomStyle,
+    AtomStyleOverride,
     Background,
+    BondRule,
     Camera,
     Color,
+    CoordinationStyleRule,
     ElementOverride,
     Radiosity,
     RenderConfig,
@@ -21,6 +25,7 @@ from atomic_povray import (
     get_default_bonds,
     get_default_light,
     make_scene,
+    resolve_atom_styles,
 )
 from atomic_povray.defaults import default_atom_color, default_atom_radius
 from atomic_povray.primitives import SpherePrimitive
@@ -221,3 +226,102 @@ def test_scene_and_render_profile_defaults_with_explicit_precedence():
     assert explicit_camera.width == pytest.approx(12.0)
     assert explicit_scene.ambient_light == Color(1.25, 1.25, 1.25)
     assert explicit_render.quality == 7
+
+
+def _fe_o4_geometry():
+    atoms = Atoms(
+        "FeO4",
+        positions=(
+            (5.0, 5.0, 5.0),
+            (6.0, 5.0, 5.0),
+            (4.0, 5.0, 5.0),
+            (5.0, 6.0, 5.0),
+            (5.0, 4.0, 5.0),
+        ),
+        cell=(10.0, 10.0, 10.0),
+        pbc=False,
+    )
+    return build_geometry(
+        StructureModel(atoms),
+        bond_rules=(BondRule("Fe", "O", 0.5, 1.5),),
+    )
+
+
+def _profile_with_rules(*rules):
+    return replace(
+        DEFAULT_PROFILE,
+        style=replace(DEFAULT_PROFILE.style, coordination_rules=rules),
+    )
+
+
+def test_profile_coordination_rules_are_tuples_of_rules():
+    rule = CoordinationStyleRule("Fe", 4, AtomStyleOverride(radius=0.6))
+    profile = _profile_with_rules(rule)
+    assert DEFAULT_PROFILE.style.coordination_rules == ()
+    assert profile.style.coordination_rules == (rule,)
+
+    from_list = replace(DEFAULT_PROFILE.style, coordination_rules=[rule])
+    assert from_list.coordination_rules == (rule,)
+
+    with pytest.raises(TypeError, match="CoordinationStyleRule"):
+        replace(DEFAULT_PROFILE.style, coordination_rules=("Fe",))
+
+
+def test_profile_coordination_rules_apply_above_element_styles():
+    geometry = _fe_o4_geometry()
+    tetrahedral = Color(0.2, 0.4, 0.8)
+    profile = _profile_with_rules(
+        CoordinationStyleRule(
+            "Fe",
+            4,
+            AtomStyleOverride(color=tetrahedral),
+            neighbor_elements={"O"},
+        ),
+        # Non-matching coordination must leave the atom untouched.
+        CoordinationStyleRule(
+            "Fe", 6, AtomStyleOverride(color=Color(1.0, 1.0, 0.0))
+        ),
+    )
+
+    resolved = resolve_atom_styles(
+        geometry,
+        StyleConfig(
+            profile=profile,
+            elements={"Fe": AtomStyle(0.5, Color(0.8, 0.2, 0.2))},
+        ),
+    )
+
+    assert resolved[AtomKey(0)].color == tetrahedral
+    assert resolved[AtomKey(1)].color == default_atom_color("O")
+
+
+def test_scene_coordination_rules_follow_profile_rules():
+    geometry = _fe_o4_geometry()
+    profile_rule = CoordinationStyleRule(
+        "Fe",
+        4,
+        AtomStyleOverride(color=Color(0.2, 0.4, 0.8), radius=0.6),
+    )
+    scene_rule = CoordinationStyleRule(
+        "Fe", 4, AtomStyleOverride(color=Color(0.9, 0.9, 0.1))
+    )
+    styles = StyleConfig(
+        profile=_profile_with_rules(profile_rule),
+        atom_size_scale=1.0,
+        coordination_rules=(scene_rule,),
+    )
+
+    assert styles.coordination_rules == (scene_rule,)
+    assert styles.all_coordination_rules == (profile_rule, scene_rule)
+    resolved = resolve_atom_styles(geometry, styles)
+    assert resolved[AtomKey(0)].color == Color(0.9, 0.9, 0.1)
+    assert resolved[AtomKey(0)].radius == pytest.approx(0.6)
+
+
+def test_replacing_style_config_does_not_duplicate_profile_rules():
+    rule = CoordinationStyleRule("Fe", 4, AtomStyleOverride(radius=0.6))
+    styles = StyleConfig(profile=_profile_with_rules(rule))
+    replaced = replace(replace(styles, draw_bonds=False), atom_size_scale=0.5)
+
+    assert replaced.coordination_rules == ()
+    assert replaced.all_coordination_rules == (rule,)
