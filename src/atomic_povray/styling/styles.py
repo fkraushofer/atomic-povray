@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from math import exp, isfinite
 from numbers import Real
@@ -10,13 +10,14 @@ from typing import TYPE_CHECKING, Literal, TypeAlias
 
 import numpy as np
 
+from .._atom_styles import AtomStyle, AtomStyleOverride, CoordinationStyleRule
 from .._defaults import DEFAULT_BOND_RADIUS
 from ..defaults import (
     DEFAULT_HYDROGEN_BOND_RULE_ID,
     default_atom_color,
     default_atom_radius,
 )
-from ..model import AtomKey, BondNeighbor, GeometryModel, Vec3
+from ..model import AtomKey, GeometryModel, Vec3
 from ..profile import DEFAULT_PROFILE, AtomicPovrayProfile
 from ..primitives import (
     Color,
@@ -196,211 +197,6 @@ class DepthShading:
             phong=material.phong * factor_squared,
             specular=material.specular * factor_squared * factor,
         )
-
-
-@dataclass(frozen=True)
-class AtomStyle:
-    """Atom appearance with optional radius/color for element overrides.
-
-    Used for :attr:`StyleConfig.default_atom` and the per-element entries in
-    :attr:`StyleConfig.elements`. Unset (``None``) fields fall back to the
-    next lower level of the atom precedence chain; see
-    :meth:`StyleConfig.atom_style`. Fully resolved styles, as returned by
-    :func:`resolve_atom_styles`, always have ``radius`` and ``color`` set.
-
-    Parameters
-    ----------
-    radius
-        Sphere radius in Å before ``atom_size_scale`` is applied. ``None``
-        falls back to the profile or ASE covalent radius.
-    color
-        Atom color. ``None`` falls back to the profile or ASE (Jmol) color.
-    material
-        Complete material. When set, it overrides both ``color`` and
-        ``finish`` for the atom sphere.
-    finish
-        Finish combined with ``color``. ``None`` uses the configured atom
-        default finish.
-    visible
-        Whether the atom sphere is drawn. Bonds to hidden atoms are also
-        omitted.
-    """
-
-    radius: float | None = None
-    color: Color | None = None
-    material: Material | None = None
-    finish: Finish | None = None
-    visible: bool = True
-
-    def resolved_material(self, default_finish: Finish | None = None) -> Material:
-        """Return the material used for this atom's sphere.
-
-        Precedence is ``material``, then ``finish`` combined with ``color``,
-        then ``default_finish`` combined with ``color``, then a plain
-        :class:`Finish` combined with ``color``.
-
-        Parameters
-        ----------
-        default_finish
-            Fallback finish, normally :attr:`StyleConfig.atom_finish`.
-
-        Returns
-        -------
-        Material
-            The resolved material.
-
-        Raises
-        ------
-        ValueError
-            If neither ``material`` nor ``color`` is set, i.e. the style has
-            not been resolved.
-        """
-        if self.material is not None:
-            return self.material
-        if self.color is None:
-            raise ValueError("AtomStyle must be resolved before creating a material")
-        return (self.finish or default_finish or Finish()).material(self.color)
-
-
-@dataclass(frozen=True)
-class AtomStyleOverride:
-    """Partial atom style applied without repeating unchanged properties.
-
-    Used by :class:`CoordinationStyleRule`, :class:`AtomSelectionRule`, and
-    the source-atom and instance overrides of :class:`StyleConfig`. Every
-    field left as ``None`` keeps the value of the style it is applied to.
-
-    Parameters
-    ----------
-    radius
-        Replacement radius in Å, before ``atom_size_scale`` is applied.
-    color
-        Replacement color.
-    material
-        Replacement complete material, overriding color and finish.
-    finish
-        Replacement finish, combined with the resolved color.
-    visible
-        Replacement visibility.
-    """
-
-    radius: float | None = None
-    color: Color | None = None
-    material: Material | None = None
-    finish: Finish | None = None
-    visible: bool | None = None
-
-    def apply(self, style: AtomStyle) -> AtomStyle:
-        """Return ``style`` with every non-``None`` field replaced.
-
-        Parameters
-        ----------
-        style
-            Style to modify.
-
-        Returns
-        -------
-        AtomStyle
-            A new style; ``style`` itself is unchanged.
-        """
-        changes = {
-            name: value
-            for name, value in (
-                ("radius", self.radius),
-                ("color", self.color),
-                ("material", self.material),
-                ("finish", self.finish),
-                ("visible", self.visible),
-            )
-            if value is not None
-        }
-        return replace(style, **changes)
-
-
-@dataclass(frozen=True)
-class CoordinationStyleRule:
-    """Apply an override to atoms with a matching bond-defined environment.
-
-    Coordination is counted from the periodic bond environment of the source
-    atom (``GeometryModel.source_environments``), so all displayed images of
-    one source atom are treated alike. Rules are applied in order after the
-    element style and before selection rules; later matching rules override
-    earlier ones.
-
-    Parameters
-    ----------
-    element
-        Chemical symbol of the atoms the rule applies to.
-    coordination
-        Exact number of counted neighbors required for a match.
-    style
-        Override applied to matching atoms.
-    neighbor_elements
-        If given, count only neighbors with one of these chemical symbols.
-        Any iterable is converted to a ``frozenset``.
-    bond_rules
-        If given, count only bonds produced by these bond-rule identifiers.
-        Any iterable is converted to a ``frozenset``.
-
-    Raises
-    ------
-    ValueError
-        If ``element`` is empty or ``coordination`` is negative.
-    TypeError
-        If ``coordination`` is not an integer.
-    """
-
-    element: str
-    coordination: int
-    style: AtomStyleOverride
-    neighbor_elements: frozenset[str] | None = None
-    bond_rules: frozenset[str] | None = None
-
-    def __post_init__(self) -> None:
-        if not self.element:
-            raise ValueError("element must not be empty")
-        if isinstance(self.coordination, bool) or not isinstance(
-            self.coordination, int
-        ):
-            raise TypeError("coordination must be an integer")
-        if self.coordination < 0:
-            raise ValueError("coordination must be non-negative")
-        if self.neighbor_elements is not None:
-            object.__setattr__(
-                self, "neighbor_elements", frozenset(self.neighbor_elements)
-            )
-        if self.bond_rules is not None:
-            object.__setattr__(self, "bond_rules", frozenset(self.bond_rules))
-
-    def matches(self, neighbors: Iterable[BondNeighbor]) -> bool:
-        """Return whether a neighbor environment satisfies this rule.
-
-        The element of the central atom is not checked here.
-
-        Parameters
-        ----------
-        neighbors
-            Bond neighbors of one source atom.
-
-        Returns
-        -------
-        bool
-            True if the number of neighbors passing the ``neighbor_elements``
-            and ``bond_rules`` filters equals ``coordination``.
-        """
-        count = sum(
-            1
-            for neighbor in neighbors
-            if (
-                self.neighbor_elements is None
-                or neighbor.symbol in self.neighbor_elements
-            )
-            and (
-                self.bond_rules is None
-                or neighbor.rule_id in self.bond_rules
-            )
-        )
-        return count == self.coordination
 
 
 @dataclass(frozen=True)
@@ -786,9 +582,10 @@ class StyleConfig:
 
     Atom appearance is resolved by :func:`resolve_atom_styles` in this
     order, later levels overriding earlier ones: global and element defaults
-    (:meth:`atom_style`), ``coordination_rules``, ``selection_rules``,
-    ``source_atom_overrides``, ``atom_instance_overrides``. The effective
-    ``atom_size_scale`` is applied last.
+    (:meth:`atom_style`), the profile's coordination rules,
+    ``coordination_rules``, ``selection_rules``, ``source_atom_overrides``,
+    ``atom_instance_overrides``. The effective ``atom_size_scale`` is applied
+    last.
 
     Parameters
     ----------
@@ -820,7 +617,9 @@ class StyleConfig:
         Per-polyhedron-rule :class:`PolyhedronStyle` keyed by rule
         identifier.
     coordination_rules
-        :class:`CoordinationStyleRule` overrides, applied in order.
+        :class:`CoordinationStyleRule` overrides, applied in order after the
+        profile's ``style.coordination_rules``; see
+        :attr:`all_coordination_rules`.
     selection_rules
         :class:`AtomSelectionRule` overrides, applied in order.
     source_atom_overrides
@@ -977,6 +776,20 @@ class StyleConfig:
             raise TypeError(f"{name} must be a real number")
         if not isfinite(scale) or scale <= 0:
             raise ValueError(f"{name} must be positive and finite")
+
+    @property
+    def all_coordination_rules(self) -> tuple[CoordinationStyleRule, ...]:
+        """Return profile and scene coordination rules in application order.
+
+        The profile's ``style.coordination_rules`` come first, followed by
+        :attr:`coordination_rules`, so scene rules override matching profile
+        rules.
+        """
+
+        return (
+            *self.profile.style.coordination_rules,  # type: ignore[union-attr]
+            *self.coordination_rules,
+        )
 
     @property
     def atom_finish(self) -> Finish:
@@ -1198,7 +1011,8 @@ def resolve_atom_styles(
     """Resolve atom styles in documented order before creating primitives.
 
     For each displayed atom, start from :meth:`StyleConfig.atom_style` and
-    apply, in order, matching coordination rules, selection rules, the
+    apply, in order, matching coordination rules (profile rules first, see
+    :attr:`StyleConfig.all_coordination_rules`), selection rules, the
     source-atom override, and the instance override. Finally, multiply the
     radius by :attr:`StyleConfig.atom_size_scale`.
 
@@ -1244,7 +1058,7 @@ def resolve_atom_styles(
         style = styles.atom_style(atom.symbol)
         source_index = atom.key.source_index
 
-        for rule in styles.coordination_rules:
+        for rule in styles.all_coordination_rules:
             if (
                 atom.symbol == rule.element
                 and rule.matches(environments[source_index])

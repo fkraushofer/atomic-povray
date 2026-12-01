@@ -130,6 +130,10 @@ style_config = StyleConfig(
 )
 ```
 
+Coordination rules that should apply to every scene of a project can live in
+the profile instead; see
+[Coordination rules in profiles](profiles.md#coordination-rules-in-profiles).
+
 ### Individual atoms
 
 Use `source_atom_overrides={17: ...}` for ASE atom 17 in every displayed
