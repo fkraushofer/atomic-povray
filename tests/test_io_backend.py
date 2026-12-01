@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from atomic_povray import (
+    DEFAULT_PROFILE,
     Background,
     Camera,
     Color,
@@ -34,6 +36,13 @@ def _empty_scene():
     )
 
 
+def _sdl_vector(text: str, name: str) -> tuple[float, float, float]:
+    prefix = f"  {name} <"
+    line = next(line for line in text.splitlines() if line.startswith(prefix))
+    values = line.removeprefix(prefix).removesuffix(">").split(", ")
+    return tuple(float(value) for value in values)
+
+
 def test_legacy_povin_is_explicitly_rejected():
     with pytest.raises(ValueError, match=r"\.povin"):
         load_structure("legacy.povin")
@@ -55,7 +64,47 @@ def test_write_empty_scene(tmp_path: Path):
     assert "angle 90" in text
     assert "camera {" in text
     assert "location <0, -10, 0>" in text
-    assert "look_at <0, 0, 0>" in text
+    assert "direction <0, 1, 0>" in text
+    assert "look_at" not in text
+    assert "sky" not in text
+
+
+@pytest.mark.parametrize(
+    ("direction", "up", "expected_direction", "expected_right", "expected_up"),
+    (
+        (
+            (0.0, 0.0, -100.0),
+            (0.0, 1.0, 0.0),
+            (0.0, 0.0, -1.0),
+            (25.0, 0.0, 0.0),
+            (0.0, 18.75, 0.0),
+        ),
+        (
+            (0.0, 100.0, 0.0),
+            (0.0, 0.0, 1.0),
+            (0.0, 1.0, 0.0),
+            (25.0, 0.0, 0.0),
+            (0.0, 0.0, 18.75),
+        ),
+    ),
+)
+def test_orthographic_camera_preserves_world_space_up_direction(
+    direction, up, expected_direction, expected_right, expected_up
+):
+    camera = Camera.orthographic(
+        direction=direction,
+        target=(5.0, 0.0, 25.5),
+        up=up,
+        width=25.0,
+    )
+
+    text = scene_to_sdl(make_scene((), camera=camera), aspect_ratio=4 / 3)
+
+    assert _sdl_vector(text, "direction") == pytest.approx(expected_direction)
+    assert _sdl_vector(text, "right") == pytest.approx(expected_right)
+    assert _sdl_vector(text, "up") == pytest.approx(expected_up)
+    assert "look_at" not in text
+    assert "sky" not in text
 
 
 def test_camera_location_follows_target_with_fixed_direction():
@@ -83,7 +132,10 @@ def test_perspective_width_matches_orthographic_framing_at_target():
 
     assert camera.angle is None
     assert camera.effective_angle == pytest.approx(53.1301023542)
-    assert "angle 53.1301" in scene_to_sdl(make_scene((), camera=camera))
+    text = scene_to_sdl(make_scene((), camera=camera))
+    assert "angle 53.1301" in text
+    assert text.index("direction <0, 1, 0>") < text.index("angle 53.1301")
+    assert text.index("right <1.33333333, 0, 0>") < text.index("angle 53.1301")
 
 
 def test_explicit_perspective_angle_overrides_width():
@@ -253,7 +305,7 @@ def test_constant_fog_is_written_to_sdl():
     assert "fog {" in text
     assert "fog_type 1" in text
     assert "distance 25" in text
-    assert "color rgbf <0.9, 0.8, 0.7, 0>" in text
+    assert "  color rgb <0.9, 0.8, 0.7>" in text
 
 
 def test_render_warns_when_quality_disables_fog(tmp_path: Path, monkeypatch):
@@ -310,7 +362,7 @@ def test_render_runs_in_output_directory_and_can_clean_up(
     )
 
     command, kwargs = calls[0]
-    assert command == ("pvengine64.exe", "/RENDER", "scene.ini", "/EXIT")
+    assert command == ("pvengine64.exe", "/NR", "/RENDER", "scene.ini", "/EXIT")
     assert kwargs["cwd"] == output.parent.resolve()
     assert result.image_path == output
     assert not result.scene_path.exists()
@@ -438,3 +490,186 @@ def test_render_keeps_intermediate_files_after_failure(tmp_path: Path, monkeypat
 def test_fog_distance_is_positive_and_finite(distance):
     with pytest.raises(ValueError, match="fog distance"):
         Fog(distance=distance)
+
+
+def _profile_with_render(**render_values):
+    return replace(
+        DEFAULT_PROFILE,
+        render=replace(DEFAULT_PROFILE.render, **render_values),
+    )
+
+
+_PROFILE_ENABLED_OPTIONALS = dict(
+    antialias_threshold=0.05,
+    sampling_method=2,
+    display_gamma=2.2,
+    file_gamma=2.2,
+    max_trace_level=12,
+    radiosity=Radiosity(count=50),
+    additional_pov="// profile pov",
+    additional_ini="Max_Image_Buffer_Memory=1024",
+)
+
+
+def test_render_config_unset_optionals_use_profile_values():
+    profile = _profile_with_render(**_PROFILE_ENABLED_OPTIONALS)
+
+    config = RenderConfig(profile=profile)
+
+    for name, value in _PROFILE_ENABLED_OPTIONALS.items():
+        assert getattr(config, name) == value
+
+
+def test_render_config_explicit_none_disables_profile_optionals(tmp_path: Path):
+    profile = _profile_with_render(**_PROFILE_ENABLED_OPTIONALS)
+    disabled = {name: None for name in _PROFILE_ENABLED_OPTIONALS}
+
+    config = RenderConfig(profile=profile, **disabled)
+
+    for name in _PROFILE_ENABLED_OPTIONALS:
+        assert getattr(config, name) is None
+    ini = write_ini(tmp_path / "scene.pov", tmp_path / "scene.png", config)
+    values = ini.read_text(encoding="utf-8")
+    for key in (
+        "Antialias_Threshold",
+        "Sampling_Method",
+        "Display_Gamma",
+        "File_Gamma",
+        "Max_Image_Buffer_Memory",
+    ):
+        assert key not in values
+
+
+def test_render_config_replace_with_none_disables_profile_radiosity():
+    profile = _profile_with_render(radiosity=Radiosity())
+    config = RenderConfig(profile=profile)
+
+    preview = replace(config, radiosity=None)
+
+    assert config.radiosity == Radiosity()
+    assert preview.radiosity is None
+
+
+def test_render_config_none_for_required_values_still_uses_profile():
+    profile = _profile_with_render(width=321, height=123, quality=7)
+
+    config = RenderConfig(profile=profile, width=None, height=None, quality=None)
+
+    assert (config.width, config.height, config.quality) == (321, 123, 7)
+
+
+def test_scene_to_sdl_unset_uses_profile_and_none_disables():
+    profile = _profile_with_render(
+        max_trace_level=12,
+        radiosity=Radiosity(),
+        additional_pov="// profile pov",
+    )
+    scene = _empty_scene()
+
+    from_profile = scene_to_sdl(scene, profile=profile)
+    disabled = scene_to_sdl(
+        scene,
+        profile=profile,
+        max_trace_level=None,
+        radiosity=None,
+        additional_pov=None,
+    )
+
+    assert "max_trace_level 12" in from_profile
+    assert "radiosity {" in from_profile
+    assert "// profile pov" in from_profile
+    assert "max_trace_level" not in disabled
+    assert "radiosity" not in disabled
+    assert "// profile pov" not in disabled
+
+
+def test_render_scene_writes_sdl_with_config_profile(tmp_path: Path, monkeypatch):
+    profile = _profile_with_render(
+        width=400,
+        height=100,
+        povray_version="3.8",
+        additional_pov="// profile pov",
+    )
+    monkeypatch.setattr(
+        "atomic_povray.backends.povray_sdl.subprocess.run",
+        lambda *args, **kwargs: SimpleNamespace(stdout="", stderr=""),
+    )
+
+    result = render_scene(
+        _empty_scene(),
+        tmp_path / "scene.png",
+        RenderConfig(profile=profile),
+    )
+
+    text = result.scene_path.read_text(encoding="utf-8")
+    assert text == scene_to_sdl(_empty_scene(), profile=profile)
+    assert text.startswith("#version 3.8;")
+    assert "// profile pov" in text
+
+
+def test_render_scene_disables_profile_radiosity_with_explicit_none(
+    tmp_path: Path, monkeypatch
+):
+    profile = _profile_with_render(radiosity=Radiosity())
+    monkeypatch.setattr(
+        "atomic_povray.backends.povray_sdl.subprocess.run",
+        lambda *args, **kwargs: SimpleNamespace(stdout="", stderr=""),
+    )
+
+    enabled = render_scene(
+        _empty_scene(), tmp_path / "on.png", RenderConfig(profile=profile)
+    )
+    disabled = render_scene(
+        _empty_scene(),
+        tmp_path / "off.png",
+        RenderConfig(profile=profile, radiosity=None),
+    )
+
+    assert "radiosity {" in enabled.scene_path.read_text(encoding="utf-8")
+    assert "radiosity" not in disabled.scene_path.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("color", "expected"),
+    [
+        (Color(1.0, 1.0, 1.0), "background { color rgb <1, 1, 1> }"),
+        (
+            Color(1.0, 1.0, 1.0, alpha=0.0),
+            "background { color rgbt <1, 1, 1, 1> }",
+        ),
+        (
+            Color(0.2, 0.3, 0.4, alpha=0.25),
+            "background { color rgbt <0.2, 0.3, 0.4, 0.75> }",
+        ),
+        (
+            Color(0.2, 0.3, 0.4, filter=0.5),
+            "background { color rgbf <0.2, 0.3, 0.4, 0.5> }",
+        ),
+    ],
+)
+def test_background_alpha_is_written_as_transmit(color, expected):
+    scene = make_scene(
+        (),
+        camera=Camera.perspective(
+            direction=(0.0, 10.0, 0.0),
+            target=(0.0, 0.0, 0.0),
+            up=(0.0, 0.0, 1.0),
+        ),
+        background=Background(color),
+    )
+
+    assert expected in scene_to_sdl(scene)
+
+
+def test_fog_alpha_and_filter_are_written_separately():
+    scene = make_scene(
+        (),
+        camera=Camera.perspective(
+            direction=(0.0, 10.0, 0.0),
+            target=(0.0, 0.0, 0.0),
+            up=(0.0, 0.0, 1.0),
+        ),
+        fog=Fog(distance=5.0, color=Color(0.9, 0.8, 0.7, alpha=0.6, filter=0.2)),
+    )
+
+    assert "  color rgbft <0.9, 0.8, 0.7, 0.2, 0.4>" in scene_to_sdl(scene)

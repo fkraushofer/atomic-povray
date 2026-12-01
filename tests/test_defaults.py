@@ -397,3 +397,48 @@ def test_build_geometry_without_bond_rules_warns_and_builds_atom_only_geometry()
         "No bond_rules were passed to build_geometry. Did you forget them? You can generate default bonds with bond_rules=get_default_bonds(structure)."
     )
     assert geometry.bonds == ()
+
+
+def _stdout_with_encoding(monkeypatch, encoding):
+    import io
+    import sys
+
+    buffer = io.BytesIO()
+    stream = io.TextIOWrapper(buffer, encoding=encoding)
+    monkeypatch.setattr(sys, "stdout", stream)
+
+    def read():
+        stream.flush()
+        return buffer.getvalue().decode(encoding)
+
+    return read
+
+
+def test_rule_table_falls_back_to_ascii_arrows_on_narrow_stdout(monkeypatch):
+    read = _stdout_with_encoding(monkeypatch, "cp1252")
+
+    rules = get_default_bonds(Atoms("FeO"))  # prints the table by default
+
+    output = read()
+    assert "Fe -> O" in output
+    assert "O <-> O" in output
+    assert "→" in rules.format_table()  # the returned text stays unchanged
+
+
+def test_rule_table_keeps_unicode_arrows_on_utf8_stdout(monkeypatch):
+    read = _stdout_with_encoding(monkeypatch, "utf-8")
+
+    get_default_bonds(Atoms("FeO"))
+
+    output = read()
+    assert "Fe → O" in output
+    assert "O ↔ O" in output
+
+
+def test_polyhedron_table_prints_on_narrow_stdout(monkeypatch):
+    read = _stdout_with_encoding(monkeypatch, "cp1252")
+    rules = get_default_polyhedra(get_default_bonds(Atoms("FeO"), print_table=False))
+
+    rules.print_table()
+
+    assert "Fe" in read()

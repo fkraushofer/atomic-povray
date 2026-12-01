@@ -6,6 +6,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import replace
 from itertools import combinations_with_replacement
 from math import isfinite
+import sys
 from typing import Any
 
 from ase.data import atomic_numbers, covalent_radii
@@ -18,6 +19,10 @@ from .profile import DEFAULT_PROFILE, AtomicPovrayProfile
 
 
 DEFAULT_HYDROGEN_BOND_RULE_ID = "default:hydrogen:O-H"
+
+# ASCII replacements used when the output stream cannot encode the arrows
+# in rule tables, e.g. a redirected Windows console using cp1252.
+_ASCII_FALLBACKS = str.maketrans({"↔": "<->", "→": "->"})
 
 # Candidate pairs follow the broad chemical policy used by VESTA without
 # redistributing its style.ini table: noble gases and metal-metal pairs are
@@ -59,7 +64,26 @@ def default_atom_color(symbol: str) -> Color:
 
 
 class BondRuleSet:
-    """An ordered, editable collection of uniquely named bond rules."""
+    """An ordered, editable collection of uniquely named bond rules.
+
+    Rules are keyed by :attr:`BondRule.rule_id`. Iteration yields rules in
+    insertion order, ``rule_id in rules`` tests membership, and indexing
+    accepts a rule ID, an integer position, or a slice (returning a tuple).
+    The set can be passed directly as ``bond_rules`` to
+    :func:`build_geometry`. Usually created by :func:`get_default_bonds`.
+
+    Parameters
+    ----------
+    rules
+        Initial rules, added in order with :meth:`add`.
+
+    Raises
+    ------
+    TypeError
+        If an initial rule is not a :class:`BondRule`.
+    ValueError
+        If two initial rules share a rule ID.
+    """
 
     def __init__(self, rules: Iterable[BondRule] = ()) -> None:
         self._rules: dict[str, BondRule] = {}
@@ -84,7 +108,20 @@ class BondRuleSet:
         return f"{type(self).__name__}({list(self._rules.values())!r})"
 
     def add(self, rule: BondRule) -> None:
-        """Append a rule, rejecting duplicate rule IDs."""
+        """Append a rule, rejecting duplicate rule IDs.
+
+        Parameters
+        ----------
+        rule
+            The rule to append.
+
+        Raises
+        ------
+        TypeError
+            If ``rule`` is not a :class:`BondRule`.
+        ValueError
+            If a rule with the same ``rule_id`` already exists.
+        """
 
         if not isinstance(rule, BondRule):
             raise TypeError("rule must be a BondRule")
@@ -93,7 +130,23 @@ class BondRuleSet:
         self._rules[rule.rule_id] = rule
 
     def remove(self, rule_id: str) -> BondRule:
-        """Remove and return one rule by ID."""
+        """Remove and return one rule by ID.
+
+        Parameters
+        ----------
+        rule_id
+            ID of the rule to remove.
+
+        Returns
+        -------
+        BondRule
+            The removed rule.
+
+        Raises
+        ------
+        KeyError
+            If no rule has this ID.
+        """
 
         try:
             return self._rules.pop(rule_id)
@@ -101,7 +154,32 @@ class BondRuleSet:
             raise KeyError(f"Unknown bond rule ID: {rule_id!r}") from None
 
     def update(self, rule_id: str, **changes: Any) -> BondRule:
-        """Replace fields of one rule while preserving collection order."""
+        """Replace fields of one rule while preserving collection order.
+
+        The rule is rebuilt with :func:`dataclasses.replace`, so its
+        validation runs again. Changing ``name`` changes the rule ID while
+        keeping the rule at its position.
+
+        Parameters
+        ----------
+        rule_id
+            ID of the rule to change.
+        **changes
+            Field values to replace, for example ``max_distance=2.3``.
+
+        Returns
+        -------
+        BondRule
+            The updated rule.
+
+        Raises
+        ------
+        KeyError
+            If no rule has this ID.
+        ValueError
+            If the new rule ID collides with another rule, or the new field
+            values are invalid.
+        """
 
         try:
             updated = replace(self._rules[rule_id], **changes)
@@ -119,7 +197,18 @@ class BondRuleSet:
         return updated
 
     def remove_pair(self, element_a: str, element_b: str) -> tuple[BondRule, ...]:
-        """Remove and return every rule for an unordered element pair."""
+        """Remove and return every rule for an unordered element pair.
+
+        Parameters
+        ----------
+        element_a, element_b
+            Chemical symbols of the pair, in either order.
+
+        Returns
+        -------
+        tuple of BondRule
+            The removed rules, in collection order. Empty if none matched.
+        """
 
         pair = frozenset((element_a, element_b))
         removed = tuple(
@@ -132,10 +221,17 @@ class BondRuleSet:
         return removed
 
     def clear(self) -> None:
+        """Remove all rules."""
         self._rules.clear()
 
     def format_table(self) -> str:
-        """Return a plain-text summary of the current bond rules."""
+        """Return a plain-text summary of the current bond rules.
+
+        Returns
+        -------
+        str
+            A table with one row per rule, in collection order.
+        """
 
         headers = ("Rule", "Pair", "Min (Å)", "Max (Å)", "Boundary extension")
         rows = [
@@ -164,13 +260,38 @@ class BondRuleSet:
         )
 
     def print_table(self) -> None:
-        """Print a plain-text summary of the current bond rules."""
+        """Print a plain-text summary of the current bond rules.
 
-        print(self.format_table())
+        Prints the output of :meth:`format_table`. If standard output
+        cannot encode the arrows, ASCII ``<->`` and ``->`` are printed
+        instead.
+        """
+
+        _print_table(self.format_table())
 
 
 class PolyhedronRuleSet:
-    """An ordered, editable collection of uniquely named polyhedron rules."""
+    """An ordered, editable collection of uniquely named polyhedron rules.
+
+    Rules are keyed by :attr:`CoordinationPolyhedronRule.rule_id`.
+    Iteration yields rules in insertion order, ``rule_id in rules`` tests
+    membership, and indexing accepts a rule ID, an integer position, or a
+    slice (returning a tuple).
+    The set can be passed directly as ``polyhedron_rules`` to
+    :func:`build_geometry`. Usually created by :func:`get_default_polyhedra`.
+
+    Parameters
+    ----------
+    rules
+        Initial rules, added in order with :meth:`add`.
+
+    Raises
+    ------
+    TypeError
+        If an initial rule is not a :class:`CoordinationPolyhedronRule`.
+    ValueError
+        If two initial rules share a rule ID.
+    """
 
     def __init__(
         self, rules: Iterable[CoordinationPolyhedronRule] = ()
@@ -199,7 +320,20 @@ class PolyhedronRuleSet:
         return f"{type(self).__name__}({list(self._rules.values())!r})"
 
     def add(self, rule: CoordinationPolyhedronRule) -> None:
-        """Append a rule, rejecting duplicate rule IDs."""
+        """Append a rule, rejecting duplicate rule IDs.
+
+        Parameters
+        ----------
+        rule
+            The rule to append.
+
+        Raises
+        ------
+        TypeError
+            If ``rule`` is not a :class:`CoordinationPolyhedronRule`.
+        ValueError
+            If a rule with the same ``rule_id`` already exists.
+        """
 
         if not isinstance(rule, CoordinationPolyhedronRule):
             raise TypeError("rule must be a CoordinationPolyhedronRule")
@@ -208,7 +342,23 @@ class PolyhedronRuleSet:
         self._rules[rule.rule_id] = rule
 
     def remove(self, rule_id: str) -> CoordinationPolyhedronRule:
-        """Remove and return one rule by ID."""
+        """Remove and return one rule by ID.
+
+        Parameters
+        ----------
+        rule_id
+            ID of the rule to remove.
+
+        Returns
+        -------
+        CoordinationPolyhedronRule
+            The removed rule.
+
+        Raises
+        ------
+        KeyError
+            If no rule has this ID.
+        """
 
         try:
             return self._rules.pop(rule_id)
@@ -218,7 +368,32 @@ class PolyhedronRuleSet:
     def update(
         self, rule_id: str, **changes: Any
     ) -> CoordinationPolyhedronRule:
-        """Replace fields of one rule while preserving collection order."""
+        """Replace fields of one rule while preserving collection order.
+
+        The rule is rebuilt with :func:`dataclasses.replace`, so its
+        validation runs again. Changing ``name`` changes the rule ID while
+        keeping the rule at its position.
+
+        Parameters
+        ----------
+        rule_id
+            ID of the rule to change.
+        **changes
+            Field values to replace, for example ``max_distance=2.3``.
+
+        Returns
+        -------
+        CoordinationPolyhedronRule
+            The updated rule.
+
+        Raises
+        ------
+        KeyError
+            If no rule has this ID.
+        ValueError
+            If the new rule ID collides with another rule, or the new field
+            values are invalid.
+        """
 
         try:
             updated = replace(self._rules[rule_id], **changes)
@@ -236,10 +411,17 @@ class PolyhedronRuleSet:
         return updated
 
     def clear(self) -> None:
+        """Remove all rules."""
         self._rules.clear()
 
     def format_table(self) -> str:
-        """Return a plain-text summary of the current polyhedron rules."""
+        """Return a plain-text summary of the current polyhedron rules.
+
+        Returns
+        -------
+        str
+            A table with one row per rule, in collection order.
+        """
 
         headers = ("Rule", "Center", "Ligands", "Bond rules", "Boundary")
         rows = [
@@ -268,9 +450,14 @@ class PolyhedronRuleSet:
         )
 
     def print_table(self) -> None:
-        """Print a plain-text summary of the current polyhedron rules."""
+        """Print a plain-text summary of the current polyhedron rules.
 
-        print(self.format_table())
+        Prints the output of :meth:`format_table`. If standard output
+        cannot encode the arrows, ASCII ``<->`` and ``->`` are printed
+        instead.
+        """
+
+        _print_table(self.format_table())
 
 
 def get_default_bonds(
@@ -287,9 +474,57 @@ def get_default_bonds(
     Ordinary maximum distances are ``bond_scale`` times the summed ASE
     covalent radii. Candidate pairs exclude noble gases and metal-metal pairs
     unless explicitly included. If O and H are present, a separate hydrogen
-    bond rule extends from the covalent cutoff to a fixed 2.1 Å and never
-    searches beyond display boundaries. By default, the materialized rules are
-    printed as a compact table; pass ``print_table=False`` to suppress it.
+    bond rule extends from the covalent cutoff to a fixed maximum (2.1 Å by
+    default) and never searches beyond display boundaries. By default, the
+    materialized rules are printed as a compact table; pass
+    ``print_table=False`` to suppress it.
+
+    Heteronuclear metal/non-metal rules are oriented from metal to
+    non-metal, so the default asymmetric extension completes coordination
+    shells around in-bounds metals. Rules are named
+    ``"default:<element_a>-<element_b>"``; the O-H pair instead yields
+    ``"default:covalent:O-H"`` and ``"default:hydrogen:O-H"`` (the latter
+    with ``extension_mode="none"``). The hydrogen-bond maximum is
+    independent of ``bond_scale`` and taken from
+    ``profile.geometry.hydrogen_bond_max``.
+
+    Parameters
+    ----------
+    structure
+        A :class:`StructureModel` or ASE ``Atoms`` object; only its element
+        symbols are used.
+    bond_scale
+        Factor applied to the summed covalent radii. ``None`` uses
+        ``profile.geometry.bond_scale`` (1.2 by default). Must be positive
+        and finite.
+    include_pairs
+        Element pairs, in either order, to add although the chemical policy
+        excludes them, e.g. ``{("Fe", "Fe")}``. Only pairs present in the
+        structure are added.
+    exclude_pairs
+        Element pairs, in either order, to omit. Exclusion wins over
+        inclusion.
+    print_table
+        Whether to print the resulting rules with
+        :meth:`BondRuleSet.print_table`.
+    profile
+        Profile supplying the default ``bond_scale`` and the hydrogen-bond
+        maximum.
+
+    Returns
+    -------
+    BondRuleSet
+        Editable rules, ordered by the atomic numbers of each pair.
+
+    Raises
+    ------
+    ValueError
+        If ``bond_scale`` is invalid, an element symbol is unknown, a pair
+        does not contain exactly two symbols, or the scaled covalent O-H
+        cutoff reaches the hydrogen-bond maximum.
+    TypeError
+        If ``structure`` is neither a :class:`StructureModel` nor an ASE
+        ``Atoms`` object.
     """
 
     if bond_scale is None:
@@ -378,6 +613,33 @@ def get_default_polyhedra(
     around that center, so additional ligand types are included automatically.
     Metalloids and nonmetals can be requested explicitly with
     ``include_centers``.
+
+    Generated rules are named ``"default:<center>-polyhedron"`` and use
+    ``boundary_mode="complete"`` and ``on_degenerate="ignore"``, so centers
+    with too few ligands are skipped silently.
+
+    Parameters
+    ----------
+    bond_rules
+        Finalized bond rules, for example a :class:`BondRuleSet` from
+        :func:`get_default_bonds`.
+    include_centers
+        Additional center element symbols.
+    exclude_centers
+        Center element symbols to omit. Exclusion wins over inclusion.
+    print_table
+        Whether to print the resulting rules with
+        :meth:`PolyhedronRuleSet.print_table`.
+
+    Returns
+    -------
+    PolyhedronRuleSet
+        Editable rules, ordered by the atomic number of the center.
+
+    Raises
+    ------
+    ValueError
+        If an included or excluded symbol is not a chemical element.
     """
 
     included = _normalize_elements(include_centers)
@@ -403,6 +665,17 @@ def get_default_polyhedra(
     if print_table:
         rules.print_table()
     return rules
+
+
+def _print_table(text: str) -> None:
+    """Print ``text``, falling back to ASCII arrows for narrow encodings."""
+
+    encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
+    try:
+        text.encode(encoding)
+    except (UnicodeEncodeError, LookupError):
+        text = text.translate(_ASCII_FALLBACKS)
+    print(text)
 
 
 def _extension_description(rule: BondRule) -> str:

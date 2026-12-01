@@ -275,6 +275,42 @@ def build_geometry(
     used for geometry construction. If omitted, no bonds are generated and a
     warning explains how to request defaults. Pass an empty iterable to disable
     bonds intentionally without a warning.
+
+    Atoms inside ``bounds`` become primary atoms. Bonds are found from the
+    periodic neighbor list of the source structure; where a bond rule and
+    the crossed boundary allow it, an outside partner is added as a one-hop
+    extension atom that terminates the bond but never initiates further
+    searches. Polyhedra are then built around in-bounds centers; with
+    ``boundary_mode="complete"``, missing ligands are also added as
+    extension atoms.
+
+    Parameters
+    ----------
+    structure
+        Source structure, for example from :func:`load_structure`.
+    bounds
+        Display region. Defaults to a single unit cell,
+        ``DisplayBounds()``.
+    bond_rules
+        Bond rules, tried in order; the first matching rule determines a
+        bond's ``rule_id``. Typically from :func:`get_default_bonds`.
+    polyhedron_rules
+        Coordination-polyhedron rules, typically from
+        :func:`get_default_polyhedra`. Polyhedra are generated here but
+        only drawn when enabled by the style configuration.
+
+    Returns
+    -------
+    GeometryModel
+        Immutable displayed atoms, bonds, adjacency, complete source
+        environments, and polyhedra.
+
+    Raises
+    ------
+    ValueError
+        If one displayed bond is assigned conflicting rule IDs, or a
+        polyhedron rule with ``on_degenerate="error"`` meets a degenerate
+        ligand set.
     """
 
     bounds = bounds or DisplayBounds()
