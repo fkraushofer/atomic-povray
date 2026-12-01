@@ -239,7 +239,7 @@ def test_extra_primitives_are_appended_and_written_to_sdl():
     assert scene.primitives[-1] is extra
     assert "orthographic" in sdl
     assert "light_source" in sdl
-    assert "rgbf <1, 1, 1, 1>" in sdl
+    assert "background { color rgbt <1, 1, 1, 1> }" in sdl
     assert sdl.count("cylinder {") == 3
     assert sdl.count("sphere {") == 2
 

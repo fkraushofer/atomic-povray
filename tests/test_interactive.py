@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 from ase import Atoms
 import pytest
 
 from atomic_povray import (
+    DEFAULT_PROFILE,
     AreaLight,
     Background,
     Camera,
@@ -12,6 +15,7 @@ from atomic_povray import (
     DepthShading,
     Finish,
     PointLight,
+    Radiosity,
     RenderConfig,
     StructureModel,
     StyleConfig,
@@ -419,6 +423,31 @@ def test_default_preview_config_is_headless_and_keeps_aspect_ratio():
     assert session.preview_config.height == 360
     assert session.preview_config.quality == 3
     assert session.preview_config.antialias is False
+
+
+def test_default_preview_disables_profile_radiosity(tmp_path):
+    profile = replace(
+        DEFAULT_PROFILE,
+        render=replace(DEFAULT_PROFILE.render, radiosity=Radiosity()),
+    )
+    scene = make_scene(
+        (),
+        camera=Camera.orthographic(
+            direction=(0.0, 10.0, 0.0), target=(0.0, 0.0, 0.0), width=5.0
+        ),
+    )
+
+    session = interactive_render(
+        scene,
+        tmp_path / "scene.png",
+        RenderConfig(profile=profile),
+        controls=["camera.width"],
+        show=False,
+    )
+
+    assert session.render_config.radiosity == Radiosity()
+    assert session.preview_config.radiosity is None
+    assert session.preview_config.profile is profile
 
 
 def test_preview_quality_overrides_automatic_preview_config():

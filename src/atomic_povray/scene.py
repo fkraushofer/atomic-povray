@@ -386,8 +386,10 @@ class Background:
     Parameters
     ----------
     color
-        Background color. Its transparency, ``1 - alpha``, is written as
-        the POV-Ray filter channel of the background color.
+        Background color. Its ``filter`` and ``transmit`` (``1 - alpha``)
+        components are written as POV-Ray's filter and transmit channels,
+        so ``Color(..., alpha=0.0)`` gives a fully transparent background
+        in renders with ``RenderConfig(transparent=True)``.
     """
 
     color: Color = DEFAULT_BACKGROUND_COLOR
@@ -407,7 +409,10 @@ class Fog:
         Positive, finite fog distance in Å (POV-Ray ``distance``).
     color
         Fog color; matching the background color gives an atmospheric
-        fade.
+        fade. Its ``transmit`` (``1 - alpha``) becomes POV-Ray's fog
+        transmit, the minimum translucency of the fog, and its ``filter``
+        becomes the fog's filter channel, which tints light passing
+        through it.
 
     Raises
     ------

@@ -1096,8 +1096,10 @@ polyhedra render opaque.
 
 See [Configure the POV-Ray executable](#configure-the-pov-ray-executable) for
 Linux, Conda, and Windows examples. The package detects `pvengine*.exe` and
-uses `/RENDER ... /EXIT`; other executables are called with the generated INI
-filename.
+uses `/NR /RENDER ... /EXIT` (`/NR` stops POV-Ray for Windows from reopening
+editor files from its previous session); other executables are called with
+the generated INI filename. `render_scene` and interactive renders use the
+same command line.
 
 ## Reusable project profiles
 
@@ -1146,7 +1148,12 @@ scene = make_scene(
 config = RenderConfig(profile=MY_PROFILE)
 ```
 
-Explicit arguments override the corresponding profile fields. Selecting a
+Explicit arguments override the corresponding profile fields. For render
+settings that can be switched off (`radiosity`, `max_trace_level`,
+`antialias_threshold`, `sampling_method`, `display_gamma`, `file_gamma`,
+`additional_pov`, and `additional_ini`), an omitted argument uses the
+profile value while an explicit `None` disables it, for example
+`RenderConfig(profile=MY_PROFILE, radiosity=None)`. Selecting a
 `preset_style` changes the representation but does not replace a profile's
 independent `atom_size_scale`. Atom appearance is resolved with this
 precedence:

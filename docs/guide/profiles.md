@@ -53,7 +53,12 @@ scene = make_scene(
 config = RenderConfig(profile=MY_PROFILE)
 ```
 
-Explicit arguments override the corresponding profile fields.
+Explicit arguments override the corresponding profile fields. For render
+settings that can be switched off (`radiosity`, `max_trace_level`,
+`antialias_threshold`, `sampling_method`, `display_gamma`, `file_gamma`,
+`additional_pov`, and `additional_ini`), an omitted argument uses the profile
+value while an explicit `None` disables it, for example
+`RenderConfig(profile=MY_PROFILE, radiosity=None)`.
 
 ## Atom appearance precedence
 

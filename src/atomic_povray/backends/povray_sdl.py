@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import Enum
 from math import radians, tan
 from pathlib import Path
 import subprocess
@@ -26,6 +27,25 @@ from ..radiosity import Radiosity
 from ..scene import AreaLight, Camera, PointLight, Scene
 
 
+class _Unset(Enum):
+    """Marker for render settings that should fall back to the profile."""
+
+    UNSET = "UNSET"
+
+    def __repr__(self) -> str:
+        return "UNSET"
+
+
+UNSET = _Unset.UNSET
+"""Default for optional render settings: use the profile's value.
+
+For settings whose value may legitimately be ``None`` (for example
+``radiosity`` or ``max_trace_level``), passing ``None`` explicitly disables
+the setting even when the profile enables it, while leaving the argument at
+``UNSET`` uses the profile default.
+"""
+
+
 def _number(value: float) -> str:
     return f"{float(value):.9g}"
 
@@ -34,19 +54,23 @@ def _vector(vector: Vec3) -> str:
     return "<" + ", ".join(_number(value) for value in vector) + ">"
 
 
-def _pigment(color: Color) -> str:
+def _color(color: Color) -> str:
+    """Serialize a color, keeping POV-Ray's filter and transmit distinct."""
+
     channels = (
         f"{_number(color.red)}, {_number(color.green)}, {_number(color.blue)}"
     )
     if color.filter and color.transmit:
-        value = f"rgbft <{channels}, {_number(color.filter)}, {_number(color.transmit)}>"
-    elif color.filter:
-        value = f"rgbf <{channels}, {_number(color.filter)}>"
-    elif color.transmit:
-        value = f"rgbt <{channels}, {_number(color.transmit)}>"
-    else:
-        value = f"rgb <{channels}>"
-    return f"pigment {{ color {value} }}"
+        return f"rgbft <{channels}, {_number(color.filter)}, {_number(color.transmit)}>"
+    if color.filter:
+        return f"rgbf <{channels}, {_number(color.filter)}>"
+    if color.transmit:
+        return f"rgbt <{channels}, {_number(color.transmit)}>"
+    return f"rgb <{channels}>"
+
+
+def _pigment(color: Color) -> str:
+    return f"pigment {{ color {_color(color)} }}"
 
 
 def _finish(material: Material) -> str:
@@ -275,9 +299,9 @@ def scene_to_sdl(
     *,
     aspect_ratio: float | None = None,
     povray_version: str | None = None,
-    max_trace_level: int | None = None,
-    radiosity: Radiosity | None = None,
-    additional_pov: str | None = None,
+    max_trace_level: int | None | _Unset = UNSET,
+    radiosity: Radiosity | None | _Unset = UNSET,
+    additional_pov: str | None | _Unset = UNSET,
     profile: AtomicPovrayProfile = DEFAULT_PROFILE,
 ) -> str:
     """Serialize a scene as POV-Ray SDL text.
@@ -302,14 +326,17 @@ def scene_to_sdl(
         in the default profile).
     max_trace_level
         Optional ``max_trace_level`` written to ``global_settings``.
+        Defaults to the profile's value; ``None`` omits it.
     radiosity
         Optional radiosity settings written to ``global_settings``.
-        Defaults to the profile's radiosity setting. A warning is issued
+        Defaults to the profile's radiosity setting; ``None`` disables
+        radiosity even when the profile enables it. A warning is issued
         when radiosity is combined with a nonzero ambient light and
         materials with nonzero ambient.
     additional_pov
         Raw SDL inserted verbatim after ``global_settings`` and before
-        the camera. This is an unchecked escape hatch.
+        the camera. This is an unchecked escape hatch. Defaults to the
+        profile's value; ``None`` omits it.
     profile
         Profile supplying defaults for unspecified arguments.
 
@@ -331,8 +358,12 @@ def scene_to_sdl(
     if povray_version is None:
         povray_version = profile.render.povray_version
     ambient = scene.ambient_light
-    if radiosity is None:
+    if max_trace_level is UNSET:
+        max_trace_level = profile.render.max_trace_level
+    if radiosity is UNSET:
         radiosity = profile.render.radiosity
+    if additional_pov is UNSET:
+        additional_pov = profile.render.additional_pov
     _warn_for_radiosity_ambient(scene, radiosity)
     povray_version = _validate_povray_version(povray_version)
     lines = [
@@ -357,10 +388,7 @@ def scene_to_sdl(
         (
             _camera_to_sdl(scene.camera, aspect_ratio),
             "",
-            f"background {{ color rgbf <{_number(scene.background.color.red)}, "
-        f"{_number(scene.background.color.green)}, "
-        f"{_number(scene.background.color.blue)}, "
-            f"{_number(1.0 - scene.background.color.alpha)}> }}",
+            f"background {{ color {_color(scene.background.color)} }}",
         )
     )
     if scene.fog is not None:
@@ -371,9 +399,7 @@ def scene_to_sdl(
                 "fog {",
                 "  fog_type 1",
                 f"  distance {_number(fog.distance)}",
-                f"  color rgbf <{_number(fog.color.red)}, "
-                f"{_number(fog.color.green)}, {_number(fog.color.blue)}, "
-                f"{_number(1.0 - fog.color.alpha)}>",
+                f"  color {_color(fog.color)}",
                 "}",
             )
         )
@@ -391,9 +417,9 @@ def write_scene(
     width: int | None = None,
     height: int | None = None,
     povray_version: str | None = None,
-    max_trace_level: int | None = None,
-    radiosity: Radiosity | None = None,
-    additional_pov: str | None = None,
+    max_trace_level: int | None | _Unset = UNSET,
+    radiosity: Radiosity | None | _Unset = UNSET,
+    additional_pov: str | None | _Unset = UNSET,
     profile: AtomicPovrayProfile = DEFAULT_PROFILE,
 ) -> Path:
     """Write a scene as a standalone POV-Ray ``.pov`` file.
@@ -416,11 +442,14 @@ def write_scene(
         SDL version for the ``#version`` directive. Defaults to the
         profile's version.
     max_trace_level
-        Optional ``max_trace_level`` for ``global_settings``.
+        Optional ``max_trace_level`` for ``global_settings``. Defaults to
+        the profile's value; ``None`` omits it.
     radiosity
-        Optional radiosity settings. Defaults to the profile's setting.
+        Optional radiosity settings. Defaults to the profile's setting;
+        ``None`` disables radiosity.
     additional_pov
-        Raw SDL inserted verbatim after ``global_settings``.
+        Raw SDL inserted verbatim after ``global_settings``. Defaults to
+        the profile's value; ``None`` omits it.
     profile
         Profile supplying defaults for unspecified arguments.
 
@@ -461,15 +490,45 @@ def write_scene(
     return path
 
 
+_REQUIRED_RENDER_FIELDS = (
+    "width",
+    "height",
+    "quality",
+    "antialias",
+    "transparent",
+    "display",
+    "executable",
+    "povray_version",
+)
+_OPTIONAL_RENDER_FIELDS = (
+    "antialias_threshold",
+    "sampling_method",
+    "display_gamma",
+    "file_gamma",
+    "max_trace_level",
+    "radiosity",
+    "additional_pov",
+    "additional_ini",
+)
+
+
 @dataclass(frozen=True)
 class RenderConfig:
     """POV-Ray render settings shared by INI export and rendering.
 
-    Every field left as ``None`` is filled from ``profile.render`` when
-    the configuration is created. Optional settings whose profile default
-    is also ``None`` are omitted from the generated INI or SDL, so
-    POV-Ray's own defaults apply. Changing these settings never rebuilds
-    geometry.
+    Every field left unset is filled from ``profile.render`` when the
+    configuration is created. For settings that cannot be switched off
+    (``width``, ``height``, ``quality``, ``antialias``, ``transparent``,
+    ``display``, ``executable``, ``povray_version``), an explicit ``None``
+    also means "use the profile". For the optional settings
+    (``antialias_threshold``, ``sampling_method``, ``display_gamma``,
+    ``file_gamma``, ``max_trace_level``, ``radiosity``, ``additional_pov``,
+    ``additional_ini``), an explicit ``None`` disables the setting even
+    when the profile enables it, for example
+    ``RenderConfig(profile=p, radiosity=None)`` or
+    ``dataclasses.replace(config, radiosity=None)``. Disabled optional
+    settings are omitted from the generated INI or SDL, so POV-Ray's own
+    defaults apply. Changing these settings never rebuilds geometry.
 
     Parameters
     ----------
@@ -499,7 +558,8 @@ class RenderConfig:
     executable
         POV-Ray executable name or path (default ``"povray"``). Names
         starting with ``pvengine`` or ``povwin`` are called as
-        ``exe /RENDER file.ini /EXIT``.
+        ``exe /NR /RENDER file.ini /EXIT``; ``/NR`` stops POV-Ray for
+        Windows from reopening editor files from its previous session.
     povray_version
         SDL ``#version``, in the form ``"major.minor"`` (default
         ``"3.7"``).
@@ -525,45 +585,36 @@ class RenderConfig:
         If ``max_trace_level`` is not an integer.
     """
 
-    width: int | None = None
-    height: int | None = None
-    quality: int | None = None
-    antialias: bool | None = None
-    antialias_threshold: float | None = None
-    sampling_method: int | None = None
-    display_gamma: float | None = None
-    file_gamma: float | None = None
-    transparent: bool | None = None
-    display: bool | None = None
-    executable: str | None = None
-    povray_version: str | None = None
-    max_trace_level: int | None = None
-    radiosity: Radiosity | None = None
-    additional_pov: str | None = None
-    additional_ini: str | None = None
+    width: int | None | _Unset = UNSET
+    height: int | None | _Unset = UNSET
+    quality: int | None | _Unset = UNSET
+    antialias: bool | None | _Unset = UNSET
+    antialias_threshold: float | None | _Unset = UNSET
+    sampling_method: int | None | _Unset = UNSET
+    display_gamma: float | None | _Unset = UNSET
+    file_gamma: float | None | _Unset = UNSET
+    transparent: bool | None | _Unset = UNSET
+    display: bool | None | _Unset = UNSET
+    executable: str | None | _Unset = UNSET
+    povray_version: str | None | _Unset = UNSET
+    max_trace_level: int | None | _Unset = UNSET
+    radiosity: Radiosity | None | _Unset = UNSET
+    additional_pov: str | None | _Unset = UNSET
+    additional_ini: str | None | _Unset = UNSET
     profile: AtomicPovrayProfile = DEFAULT_PROFILE
 
     def __post_init__(self) -> None:
         defaults = self.profile.render
-        for name in (
-            "width",
-            "height",
-            "quality",
-            "antialias",
-            "antialias_threshold",
-            "sampling_method",
-            "display_gamma",
-            "file_gamma",
-            "transparent",
-            "display",
-            "executable",
-            "povray_version",
-            "max_trace_level",
-            "radiosity",
-            "additional_pov",
-            "additional_ini",
-        ):
-            if getattr(self, name) is None:
+        for name in _REQUIRED_RENDER_FIELDS:
+            # ``None`` is kept as a backward-compatible "use the profile"
+            # spelling for settings that cannot be switched off.
+            value = getattr(self, name)
+            if value is None or value is UNSET:
+                object.__setattr__(self, name, getattr(defaults, name))
+        for name in _OPTIONAL_RENDER_FIELDS:
+            # Explicit ``None`` switches the setting off; only UNSET falls
+            # back to the profile.
+            if getattr(self, name) is UNSET:
                 object.__setattr__(self, name, getattr(defaults, name))
         if self.width < 1 or self.height < 1:
             raise ValueError("Render width and height must be positive")
@@ -697,8 +748,10 @@ def render_scene(
 
     The scene and INI files are written beside the output image, using
     the image path with ``.pov`` and ``.ini`` suffixes, and POV-Ray is
-    run on the INI file from the image directory. A warning is issued
-    when the scene contains fog but ``config.quality`` is below 9.
+    run on the INI file from the image directory. SDL fallbacks come from
+    ``config.profile``, as in the interactive renderer, and both use the
+    same POV-Ray command line (see :class:`RenderConfig`). A warning is
+    issued when the scene contains fog but ``config.quality`` is below 9.
 
     Parameters
     ----------
@@ -745,14 +798,11 @@ def render_scene(
         max_trace_level=config.max_trace_level,
         radiosity=config.radiosity,
         additional_pov=config.additional_pov,
+        profile=config.profile,
     )
     ini_path = write_ini(scene_path, image_path, config)
 
-    executable_name = Path(config.executable).name.lower()
-    if executable_name.startswith(("pvengine", "povwin")):
-        command = (config.executable, "/RENDER", ini_path.name, "/EXIT")
-    else:
-        command = (config.executable, ini_path.name)
+    command = _povray_command(config.executable, ini_path.name)
     process_kwargs = _hidden_windows_process_kwargs() if not config.display else {}
     completed = subprocess.run(
         command,
@@ -774,6 +824,20 @@ def render_scene(
         scene_path.unlink()
         ini_path.unlink()
     return result
+
+
+def _povray_command(executable: str, ini_name: str) -> tuple[str, ...]:
+    """Return the POV-Ray command line used by every render path.
+
+    The Windows GUI (``pvengine``/``povwin``) gets ``/NR`` so it does not
+    reopen editor files from its previous session, ``/RENDER`` to render the
+    INI file, and ``/EXIT`` to close once finished. Other executables receive
+    the INI file as their only argument.
+    """
+
+    if Path(executable).name.lower().startswith(("pvengine", "povwin")):
+        return (executable, "/NR", "/RENDER", ini_name, "/EXIT")
+    return (executable, ini_name)
 
 
 def _hidden_windows_process_kwargs() -> dict[str, object]:

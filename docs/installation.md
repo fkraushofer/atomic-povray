@@ -70,8 +70,9 @@ config = RenderConfig(
 ```
 
 The exact version directory depends on the installed release. The package
-detects `pvengine*.exe` and calls it with `/RENDER ... /EXIT`; other
-executables are called with the generated INI filename.
+detects `pvengine*.exe` and calls it with `/NR /RENDER ... /EXIT` (`/NR` stops
+POV-Ray for Windows from reopening editor files from its previous session);
+other executables are called with the generated INI filename.
 
 The examples also accept a `POVRAY` environment variable, which keeps
 machine-specific paths out of scripts and notebooks:
