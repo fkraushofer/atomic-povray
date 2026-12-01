@@ -62,7 +62,62 @@ def _include_angle_override(controls: list[Control]) -> list[Control]:
 
 
 class InteractiveRenderSession(_WidgetMixin):
-    """State and notebook UI for a curated set of scene/style controls."""
+    """State and notebook UI for a curated set of scene/style controls.
+
+    Create sessions with :func:`interactive_render` rather than calling
+    this constructor directly. The session keeps the original scene and
+    style configuration, accumulates control changes on top of them, and
+    renders previews asynchronously, discarding superseded pending
+    requests. Geometry is never rebuilt; style changes reapply styling
+    to the stored geometry.
+
+    Parameters
+    ----------
+    scene
+        Scene to refine.
+    output
+        Image path used by :meth:`render_full`.
+    render_config
+        Settings for full-quality renders.
+    controls
+        Control names, namespace prefixes, or :class:`Control` objects
+        to show; see :meth:`set_controls`.
+    geometry
+        Geometry used to restyle the scene. Required for ``style.*``
+        controls.
+    style_config
+        Style configuration used to restyle ``geometry``.
+    extra_primitives
+        Primitives appended after the restyled primitives.
+    preview_config
+        Settings for preview renders.
+    debounce_s
+        Delay in seconds before a queued preview starts.
+    max_wait_s
+        Maximum delay in seconds since the first pending request before
+        a preview starts despite further changes.
+    display_width
+        Displayed image width in pixels.
+    build_ui
+        Whether to build the ipywidgets UI immediately.
+
+    Attributes
+    ----------
+    output
+        Image path used by :meth:`render_full`.
+    render_config
+        Settings for full-quality renders.
+    preview_config
+        Settings for preview renders.
+    last_preview_result
+        Most recent completed preview, or ``None``.
+    last_full_result
+        Most recent completed full-quality render, or ``None``.
+    last_error
+        Message of the most recent render failure, or ``None``.
+    ui
+        Top-level widget once the UI is built, otherwise ``None``.
+    """
 
     def __init__(
         self,
@@ -113,18 +168,37 @@ class InteractiveRenderSession(_WidgetMixin):
 
     @property
     def controls(self) -> tuple[Control, ...]:
+        """Visible controls after namespace expansion, in display order.
+
+        Includes automatically inserted ``camera.angle_override`` and
+        ``style.depth_shading.enabled`` toggles.
+        """
         return self._controls
 
     @property
     def scene(self) -> Scene:
+        """Current scene with all accumulated changes applied.
+
+        When geometry and a style configuration are available, the
+        primitives are restyled from the current style configuration and
+        followed by the session's extra primitives.
+        """
         return self._build_scene()
 
     @property
     def style_config(self) -> StyleConfig | None:
+        """Current style configuration with accumulated style changes."""
         return self._state.style_config
 
     @property
     def values(self) -> dict[str, Any]:
+        """Cumulative overrides that differ from the initial state.
+
+        Changes remain recorded when their controls are hidden by
+        :meth:`set_controls`. A derived ``camera.angle`` is omitted while
+        no explicit camera angle is set. Pass the result to
+        :func:`apply_interactive_values` to reproduce the changes.
+        """
         values: dict[str, Any] = {}
         for name, spec in self._value_specs.items():
             if not spec.applicable(self._base_state):
@@ -150,7 +224,30 @@ class InteractiveRenderSession(_WidgetMixin):
         )
 
     def set_value(self, name: str, value: Any, *, render: bool = True) -> None:
-        """Set one registered value; useful for programmatic refinement/tests."""
+        """Set one registered value; useful for programmatic refinement/tests.
+
+        The control need not be visible.
+
+        Parameters
+        ----------
+        name
+            Registered control name, including indexed light names such
+            as ``"scene.lights[0].intensity"``.
+        value
+            New value; validated and coerced by the control.
+        render
+            Whether to queue a preview. Previews are only queued once the
+            UI has been built.
+
+        Raises
+        ------
+        ValueError
+            If the name is unknown or not applicable, a ``style.*``
+            control is used without geometry, or the value is out of
+            range.
+        TypeError
+            If the value has the wrong type for the control.
+        """
 
         spec = _get_control_spec(name)
         if not spec.applicable(self._state):
@@ -170,7 +267,33 @@ class InteractiveRenderSession(_WidgetMixin):
         *,
         render: bool = True,
     ) -> None:
-        """Replace visible controls without discarding accumulated changes."""
+        """Replace visible controls without discarding accumulated changes.
+
+        String entries may be leaf names or namespace prefixes such as
+        ``"camera"``, ``"scene.light"``, or ``"scene.lights[0]"``, which
+        expand to their applicable leaf controls. Duplicates keep their
+        first occurrence. ``camera.angle_override`` and
+        ``style.depth_shading.enabled`` toggles are inserted before the
+        controls they gate.
+
+        Parameters
+        ----------
+        controls
+            Control names, namespace prefixes, or :class:`Control`
+            objects.
+        render
+            Whether to queue a preview when the UI exists.
+
+        Raises
+        ------
+        ValueError
+            If a name is unknown, a namespace has no applicable controls,
+            a control is not applicable, a ``style.*`` control is used
+            without geometry, or a :class:`Control` has a non-positive
+            ``step`` or ``min`` not smaller than ``max``.
+        TypeError
+            If an entry is neither a string nor a :class:`Control`.
+        """
 
         requested: list[Control] = []
         for value in controls:
@@ -237,7 +360,17 @@ class InteractiveRenderSession(_WidgetMixin):
                 self._request_preview()
 
     def as_python(self) -> str:
-        """Return cumulative overrides as copyable Python source."""
+        """Return cumulative overrides as copyable Python source.
+
+        The code defines ``INTERACTIVE_VALUES`` from :attr:`values` and
+        applies it with :func:`apply_interactive_values`, assuming that
+        ``scene`` and ``style_config`` variables already exist.
+
+        Returns
+        -------
+        str
+            Python source ending with a newline.
+        """
 
         lines = [
             "from atomic_povray import Color, apply_interactive_values",
@@ -268,7 +401,18 @@ class InteractiveRenderSession(_WidgetMixin):
         )
 
     def render_full(self) -> int:
-        """Queue a full-quality render using the original RenderConfig."""
+        """Queue a full-quality render using the original RenderConfig.
+
+        The render starts without debounce delay, writes the image to
+        :attr:`output`, and keeps the ``.pov`` and ``.ini`` files beside
+        it. It must be called while an asyncio event loop is running,
+        as in a notebook.
+
+        Returns
+        -------
+        int
+            Request number of the queued render.
+        """
 
         return self._controller.request(
             self._build_scene(),
@@ -278,6 +422,7 @@ class InteractiveRenderSession(_WidgetMixin):
         )
 
     async def cancel(self) -> None:
+        """Drop pending requests and stop a running POV-Ray process."""
         await self._controller.cancel()
 
     def _publish(self, result: InteractiveRenderResult) -> None:
@@ -338,6 +483,63 @@ def interactive_render(
     require the original ``geometry`` and ``style_config`` so styling can be
     reapplied without rebuilding geometry. ``quality`` overrides the preview
     quality without changing its other reduced settings.
+
+    Without ``preview_config``, previews copy ``render_config`` with a
+    width of at most 480 px (keeping the aspect ratio), quality at most
+    3, antialiasing off, and the POV-Ray display off. A supplied
+    ``preview_config`` is used as given, except that its display is
+    always switched off.
+
+    Parameters
+    ----------
+    scene
+        Scene to refine.
+    output
+        Image path for full-quality renders.
+    render_config
+        Settings for full-quality renders. Defaults to
+        ``RenderConfig()``.
+    controls
+        Control names, namespace prefixes such as ``"camera"`` or
+        ``"scene.lights[0]"``, or :class:`Control` objects; see
+        :func:`available_controls`.
+    geometry
+        Geometry used to restyle the scene; required for ``style.*``
+        controls.
+    style_config
+        Style configuration used to restyle ``geometry``.
+    extra_primitives
+        Primitives appended after restyled primitives, for example
+        externally generated content.
+    preview_config
+        Settings for preview renders. Derived from ``render_config`` by
+        default.
+    quality
+        Preview quality overriding the derived or supplied preview
+        setting.
+    debounce_s
+        Delay in seconds before a queued preview starts.
+    max_wait_s
+        Maximum delay in seconds before a preview starts while changes
+        keep arriving.
+    display_width
+        Displayed image width in pixels.
+    show
+        Whether to build and display the UI immediately and queue the
+        first preview.
+
+    Returns
+    -------
+    InteractiveRenderSession
+        The new session.
+
+    Raises
+    ------
+    ValueError
+        If a control is unknown, not applicable, or requires missing
+        geometry, or a :class:`Control` has invalid limits.
+    TypeError
+        If a control entry is neither a string nor a :class:`Control`.
     """
 
     render_config = render_config or RenderConfig()

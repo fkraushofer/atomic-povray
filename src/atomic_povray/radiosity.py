@@ -11,7 +11,32 @@ class Radiosity:
     """Conservative general-purpose POV-Ray radiosity preset.
 
     Radiosity remains disabled unless an instance is supplied to
-    :class:`RenderConfig` or directly to the SDL writer.
+    :class:`RenderConfig` or directly to the SDL writer. Each field is
+    written to the same-named setting of the POV-Ray ``radiosity`` block in
+    ``global_settings``. Materials with non-zero ``ambient`` can make
+    radiosity look washed out; the SDL writer warns in that case.
+
+    Parameters
+    ----------
+    pretrace_start
+        Initial pretrace block size as a fraction of the image, in
+        ``(0, 1]``.
+    pretrace_end
+        Final pretrace block size as a fraction of the image, in ``(0, 1]``
+        and not larger than ``pretrace_start``.
+    count
+        Positive number of rays sampled per radiosity evaluation.
+    error_bound
+        Positive tolerance; lower values sample more densely.
+    recursion_limit
+        Number of indirect diffuse bounces, from 1 to 20.
+
+    Raises
+    ------
+    TypeError
+        If ``count`` or ``recursion_limit`` is not an integer.
+    ValueError
+        If a value lies outside its documented range.
     """
 
     pretrace_start: float = 0.08

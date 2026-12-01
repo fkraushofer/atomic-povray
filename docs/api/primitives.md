@@ -13,31 +13,24 @@ Generic, renderer-independent scene objects, plus helpers that create them.
 
 .. autoclass:: SpherePrimitive
    :members:
-   :undoc-members:
 
 .. autoclass:: CylinderPrimitive
    :members:
-   :undoc-members:
 
 .. autoclass:: TriangleMeshPrimitive
    :members:
-   :undoc-members:
 
 .. autoclass:: TextPrimitive
    :members:
-   :undoc-members:
 
 .. autoclass:: Color
    :members:
-   :undoc-members:
 
 .. autoclass:: Finish
    :members:
-   :undoc-members:
 
 .. autoclass:: Material
    :members:
-   :undoc-members:
 
 .. autofunction:: label_atoms
 

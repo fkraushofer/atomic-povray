@@ -298,8 +298,10 @@ style_config = StyleConfig()
 ```
 
 Override them independently with `default_atom_finish=` or
-`default_bond_finish=`. The compatibility argument `default_finish=` still sets
-a shared finish for both. Each material's `ambient` coefficient is multiplied by
+`default_bond_finish=` (and polyhedra with `default_polyhedron_finish=`). The
+compatibility argument `default_finish=` sets one shared finish for atoms,
+bonds, and polyhedra, taking precedence over all three type-specific
+defaults. Each material's `ambient` coefficient is multiplied by
 the scene-level `ambient_light` in POV-Ray; see
 [Camera and lighting](rendering.md#camera-and-lighting).
 

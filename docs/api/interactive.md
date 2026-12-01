@@ -9,11 +9,9 @@ Jupyter controls for refining a finished scene. Requires the `notebook` extra.
 
 .. autoclass:: InteractiveRenderSession
    :members:
-   :undoc-members:
 
 .. autoclass:: Control
    :members:
-   :undoc-members:
 
 .. autofunction:: available_controls
 
@@ -21,10 +19,8 @@ Jupyter controls for refining a finished scene. Requires the `notebook` extra.
 
 .. autoclass:: InteractiveRenderResult
    :members:
-   :undoc-members:
 
 .. autoclass:: RenderTimings
    :members:
-   :undoc-members:
 
 ```

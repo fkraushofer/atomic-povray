@@ -9,6 +9,5 @@ Loading ASE-readable structures.
 
 .. autoclass:: StructureModel
    :members:
-   :undoc-members:
 
 ```

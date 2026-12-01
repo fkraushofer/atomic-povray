@@ -18,6 +18,26 @@ def load_structure(
     """Read one structure using ASE.
 
     The old ``.povin`` format is intentionally unsupported.
+
+    Parameters
+    ----------
+    filename
+        Path of any ASE-readable structure file, such as a POSCAR.
+    format
+        Optional ASE format name; ``None`` lets ASE guess from the file.
+    index
+        Frame to read from multi-frame files. The default ``-1`` reads the
+        last frame.
+
+    Returns
+    -------
+    StructureModel
+        The structure, with ``source`` set to the file path.
+
+    Raises
+    ------
+    ValueError
+        If ``filename`` ends in ``.povin``.
     """
 
     path = str(filename)

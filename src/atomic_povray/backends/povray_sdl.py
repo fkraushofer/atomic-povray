@@ -280,6 +280,52 @@ def scene_to_sdl(
     additional_pov: str | None = None,
     profile: AtomicPovrayProfile = DEFAULT_PROFILE,
 ) -> str:
+    """Serialize a scene as POV-Ray SDL text.
+
+    The output starts with a ``#version`` directive and a
+    ``global_settings`` block that always contains ``assumed_gamma 1.0``
+    and the scene's ambient light, followed by optional raw SDL, the
+    camera, background, optional fog, lights, and one statement per
+    primitive.
+
+    Parameters
+    ----------
+    scene
+        Assembled scene to serialize.
+    aspect_ratio
+        Image width divided by height, used to size the camera's ``up``
+        and ``right`` vectors. Defaults to the profile's render width
+        divided by its height.
+    povray_version
+        SDL version written to the ``#version`` directive, in the form
+        ``"major.minor"``. Defaults to the profile's version (``"3.7"``
+        in the default profile).
+    max_trace_level
+        Optional ``max_trace_level`` written to ``global_settings``.
+    radiosity
+        Optional radiosity settings written to ``global_settings``.
+        Defaults to the profile's radiosity setting. A warning is issued
+        when radiosity is combined with a nonzero ambient light and
+        materials with nonzero ambient.
+    additional_pov
+        Raw SDL inserted verbatim after ``global_settings`` and before
+        the camera. This is an unchecked escape hatch.
+    profile
+        Profile supplying defaults for unspecified arguments.
+
+    Returns
+    -------
+    str
+        Complete SDL source for the scene.
+
+    Raises
+    ------
+    ValueError
+        If ``povray_version`` is not of the form ``"major.minor"`` or
+        ``max_trace_level`` is not positive.
+    TypeError
+        If ``max_trace_level`` is not an integer.
+    """
     if aspect_ratio is None:
         aspect_ratio = profile.render.width / profile.render.height
     if povray_version is None:
@@ -350,6 +396,50 @@ def write_scene(
     additional_pov: str | None = None,
     profile: AtomicPovrayProfile = DEFAULT_PROFILE,
 ) -> Path:
+    """Write a scene as a standalone POV-Ray ``.pov`` file.
+
+    Only the SDL scene description is written. Image size, quality,
+    antialiasing, gamma, and alpha output are render settings; use
+    :func:`write_ini` to write a matching ``.ini`` file, because opening
+    the ``.pov`` file alone does not reproduce those settings.
+
+    Parameters
+    ----------
+    scene
+        Assembled scene to serialize.
+    filename
+        Destination path. Its parent directory must already exist.
+    width, height
+        Intended image size in pixels; only their ratio is used, to size
+        the camera. Default to the profile's render size.
+    povray_version
+        SDL version for the ``#version`` directive. Defaults to the
+        profile's version.
+    max_trace_level
+        Optional ``max_trace_level`` for ``global_settings``.
+    radiosity
+        Optional radiosity settings. Defaults to the profile's setting.
+    additional_pov
+        Raw SDL inserted verbatim after ``global_settings``.
+    profile
+        Profile supplying defaults for unspecified arguments.
+
+    Returns
+    -------
+    Path
+        Path of the written file.
+
+    Raises
+    ------
+    ValueError
+        If ``povray_version`` or ``max_trace_level`` is invalid.
+    TypeError
+        If ``max_trace_level`` is not an integer.
+
+    See Also
+    --------
+    scene_to_sdl : Return the SDL text without writing a file.
+    """
     width = profile.render.width if width is None else width
     height = profile.render.height if height is None else height
     povray_version = (
@@ -373,6 +463,68 @@ def write_scene(
 
 @dataclass(frozen=True)
 class RenderConfig:
+    """POV-Ray render settings shared by INI export and rendering.
+
+    Every field left as ``None`` is filled from ``profile.render`` when
+    the configuration is created. Optional settings whose profile default
+    is also ``None`` are omitted from the generated INI or SDL, so
+    POV-Ray's own defaults apply. Changing these settings never rebuilds
+    geometry.
+
+    Parameters
+    ----------
+    width, height
+        Image size in pixels (``800`` x ``600`` by default). The ratio
+        also sets the camera aspect ratio.
+    quality
+        POV-Ray ``Quality`` setting from 0 to 11 (default ``5``).
+        Transparency and fog require quality 9 or higher.
+    antialias
+        Whether to enable antialiasing (default ``True``).
+    antialias_threshold
+        Optional ``Antialias_Threshold``; must be positive.
+    sampling_method
+        Optional antialiasing ``Sampling_Method``: 1, 2, or 3.
+    display_gamma
+        Optional ``Display_Gamma``; must be positive. Independent of the
+        ``assumed_gamma 1.0`` written into the scene.
+    file_gamma
+        Optional ``File_Gamma`` for the output image; must be positive.
+    transparent
+        Whether to write an alpha channel (``Output_Alpha``, default
+        ``False``).
+    display
+        Whether POV-Ray shows its render preview window (default
+        ``True``). When false on Windows, the process window is hidden.
+    executable
+        POV-Ray executable name or path (default ``"povray"``). Names
+        starting with ``pvengine`` or ``povwin`` are called as
+        ``exe /RENDER file.ini /EXIT``.
+    povray_version
+        SDL ``#version``, in the form ``"major.minor"`` (default
+        ``"3.7"``).
+    max_trace_level
+        Optional positive integer ``max_trace_level`` for the scene.
+    radiosity
+        Optional :class:`Radiosity` settings for the scene.
+    additional_pov
+        Raw SDL inserted verbatim after ``global_settings``. Unchecked
+        escape hatch.
+    additional_ini
+        Raw INI lines appended verbatim to the generated INI file.
+        Unchecked escape hatch.
+    profile
+        Profile whose ``render`` defaults fill unset fields.
+
+    Raises
+    ------
+    ValueError
+        If a size, quality, threshold, sampling method, gamma,
+        ``max_trace_level``, or ``povray_version`` value is invalid.
+    TypeError
+        If ``max_trace_level`` is not an integer.
+    """
+
     width: int | None = None
     height: int | None = None
     quality: int | None = None
@@ -437,6 +589,26 @@ class RenderConfig:
 
 @dataclass(frozen=True)
 class RenderResult:
+    """Paths and process output of a completed :func:`render_scene` call.
+
+    Parameters
+    ----------
+    image_path
+        Path of the rendered PNG image.
+    scene_path
+        Path of the generated ``.pov`` file. It no longer exists when
+        the render used ``cleanup=True``.
+    ini_path
+        Path of the generated ``.ini`` file. It no longer exists when
+        the render used ``cleanup=True``.
+    command
+        Command line used to start POV-Ray.
+    stdout
+        Captured standard output of the POV-Ray process.
+    stderr
+        Captured standard error of the POV-Ray process.
+    """
+
     image_path: Path
     scene_path: Path
     ini_path: Path
@@ -452,7 +624,32 @@ def write_ini(
     *,
     filename: str | Path | None = None,
 ) -> Path:
-    """Write POV-Ray render settings without starting the renderer."""
+    """Write POV-Ray render settings without starting the renderer.
+
+    The INI file names the input scene and output image by absolute path
+    and records size, quality, display, antialiasing, PNG output type,
+    alpha output, and any optional threshold, sampling, and gamma
+    settings. ``config.additional_ini`` is appended verbatim. Rendering
+    the INI file reproduces these settings; opening only the ``.pov``
+    file does not.
+
+    Parameters
+    ----------
+    scene_path
+        Scene file referenced as ``Input_File_Name``.
+    image_path
+        Image file referenced as ``Output_File_Name``.
+    config
+        Render settings. Defaults to ``RenderConfig()``.
+    filename
+        Destination of the INI file. Defaults to ``image_path`` with an
+        ``.ini`` suffix. Missing parent directories are created.
+
+    Returns
+    -------
+    Path
+        Path of the written INI file.
+    """
 
     config = config or RenderConfig()
     scene_path = Path(scene_path)
@@ -497,6 +694,34 @@ def render_scene(
 
     When ``cleanup`` is true, remove the generated scene and INI files after a
     successful render. Failed renders retain both files for inspection.
+
+    The scene and INI files are written beside the output image, using
+    the image path with ``.pov`` and ``.ini`` suffixes, and POV-Ray is
+    run on the INI file from the image directory. A warning is issued
+    when the scene contains fog but ``config.quality`` is below 9.
+
+    Parameters
+    ----------
+    scene
+        Assembled scene to render.
+    output
+        Path of the output PNG image. Missing parent directories are
+        created.
+    config
+        Render settings. Defaults to ``RenderConfig()``.
+    cleanup
+        Whether to delete the generated ``.pov`` and ``.ini`` files after
+        a successful render.
+
+    Returns
+    -------
+    RenderResult
+        Paths, command, and captured output of the render.
+
+    Raises
+    ------
+    subprocess.CalledProcessError
+        If POV-Ray exits with a nonzero status.
     """
 
     config = config or RenderConfig()

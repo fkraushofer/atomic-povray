@@ -182,8 +182,9 @@ the default asymmetric boundary extension completes coordination shells around
 in-bounds metals. Homonuclear rules may also extend past boundaries.
 
 When O and H are both present, the returned set contains adjacent covalent O-H
-and hydrogen O···H ranges. The hydrogen-bond maximum is fixed at 2.1 Å,
-independent of `bond_scale`, uses `extension_mode="none"`, and receives a
+and hydrogen O···H ranges. The hydrogen-bond maximum is 2.1 Å by default
+(the profile's `geometry.hydrogen_bond_max`), independent of `bond_scale`,
+uses `extension_mode="none"`, and receives a
 dashed default style. It remains an ordinary rule and can be changed
 separately:
 

@@ -15,14 +15,11 @@ SDL/INI generation and rendering.
 
 .. autoclass:: RenderConfig
    :members:
-   :undoc-members:
 
 .. autoclass:: RenderResult
    :members:
-   :undoc-members:
 
 .. autoclass:: Radiosity
    :members:
-   :undoc-members:
 
 ```
