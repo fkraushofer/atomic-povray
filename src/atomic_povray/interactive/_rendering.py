@@ -14,6 +14,7 @@ from ..backends.povray_sdl import (
     RenderConfig,
     RenderResult,
     _hidden_windows_process_kwargs,
+    _povray_command,
     write_ini,
     write_scene,
 )
@@ -182,17 +183,7 @@ class _LatestRenderController:
                 filename=ini_path,
             )
             export_s = perf_counter() - export_start
-            executable_name = Path(job.config.executable).name.lower()
-            if executable_name.startswith(("pvengine", "povwin")):
-                command = (
-                    job.config.executable,
-                    "/NR",
-                    "/RENDER",
-                    ini_path.name,
-                    "/EXIT",
-                )
-            else:
-                command = (job.config.executable, ini_path.name)
+            command = _povray_command(job.config.executable, ini_path.name)
             kwargs = (
                 _hidden_windows_process_kwargs()
                 if not job.config.display
