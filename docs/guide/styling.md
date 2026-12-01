@@ -169,7 +169,8 @@ Dashed and dotted bonds are always rendered in a single color. They use their
 explicit `color` or full `material`, then `default_bond.color`, and finally the
 resolved color of the bond rule's first endpoint. Solid bonds retain the
 default two-color split based on their atom colors unless a color or material
-override applies.
+override applies. Set `split_by_atom_color=False` to draw an uncolored solid
+bond entirely in its first atom's color instead.
 
 ## Polyhedron styles and visibility
 
@@ -282,7 +283,7 @@ transparency components must lie between 0 and 1.
 
 :::{important}
 POV-Ray only renders transparency and refraction at render quality 9 or
-higher. See [Rendering and file output](rendering.md#rendering-and-file-output).
+higher. See [Choosing a render quality](rendering.md#choosing-a-render-quality).
 :::
 
 ## Finishes and materials
@@ -303,7 +304,7 @@ compatibility argument `default_finish=` sets one shared finish for atoms,
 bonds, and polyhedra, taking precedence over all three type-specific
 defaults. Each material's `ambient` coefficient is multiplied by
 the scene-level `ambient_light` in POV-Ray; see
-[Camera and lighting](rendering.md#camera-and-lighting).
+[Ambient light](camera-lighting.md#ambient-light).
 
 Override only the finish while retaining the atom or bond color with
 `AtomStyle(..., finish=another_finish)` or
@@ -320,43 +321,24 @@ is:
 first prototype, but `finish=` is clearer for new code because a finish has no
 dummy pigment color.
 
+## Inspect the resolved styles
+
+`apply_styles` returns a {class}`~atomic_povray.StyledGeometry`. Besides the
+`primitives` passed to the scene, its `atom_styles` maps every displayed
+{class}`~atomic_povray.AtomKey` to the final {class}`~atomic_povray.AtomStyle`
+after all rules, overrides, and the atom size scale. This is useful for
+checking why an atom has a particular color or radius:
+
+```python
+styled = apply_styles(geometry, style_config)
+styled.atom_styles[AtomKey(17, (0, 0, 0))]
+```
+
+{func}`~atomic_povray.resolve_atom_styles` computes the same mapping without
+creating primitives.
+
 ## Depth shading
 
-Directional {class}`~atomic_povray.DepthShading` is resolved into primitive
-colors during `apply_styles`:
-
-```python
-style_config = StyleConfig(
-    ...,
-    depth_shading=DepthShading(
-        origin=(0.0, 0.0, 24.0),
-        direction=(0.0, 0.0, -1.0),
-        decay_length=30.0,
-        target=Color(1.0, 1.0, 1.0),
-    ),
-)
-```
-
-The origin defines the onset plane perpendicular to `direction`. Colors before
-that plane are unchanged. Beyond it, the original color contribution decays
-exponentially and is `1/e` after `decay_length`. Spheres use their centers,
-cylinders their midpoints, and meshes their optional `reference_position` or
-otherwise the mean of their vertices. Coordination polyhedra set this reference
-to their central atom.
-
-To reproduce the fog-like appearance of the legacy renderer, diffuse and Phong
-lighting decay as the square of the color factor, specular highlights decay as
-its cube, and ambient lighting rises toward `1` so distant primitives flatten
-into the target color. Filter and transmission are preserved by default. Set
-`shade_alpha=True` to blend both transparency components toward the target:
-
-```python
-DepthShading(
-    ...,
-    target=Color(1.0, 1.0, 1.0, alpha=0.0),
-    shade_alpha=True,
-)
-```
-
-For a camera-relative alternative, see
-[Background and fog](rendering.md#background-and-fog).
+Directional depth shading is also resolved during styling, but it is
+documented together with the other depth cues in
+[Background, fog, and depth shading](depth-cues.md#depth-shading).

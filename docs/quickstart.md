@@ -10,9 +10,11 @@ An atomic-povray image is assembled in four main steps:
 2. {doc}`Add other primitives <guide/primitives>`: optionally add labels,
    isosurfaces, unit-cell edges, arrows, or custom meshes.
 3. {doc}`Style atoms, bonds, and polyhedra <guide/styling>`: choose colors,
-   sizes, materials, visibility, and depth effects.
-4. {doc}`Set up and render the scene <guide/rendering>`: position the camera
-   and lights, then write or render the POV-Ray scene.
+   sizes, materials, and visibility.
+4. Set up and render the scene: position the
+   {doc}`camera and lights <guide/camera-lighting>`, optionally add
+   {doc}`depth cues <guide/depth-cues>`, then
+   {doc}`write or render <guide/rendering>` the POV-Ray scene.
 
 Geometry construction performs the periodic neighbor search and is normally
 the most expensive Python step. The resulting geometry can be reused while

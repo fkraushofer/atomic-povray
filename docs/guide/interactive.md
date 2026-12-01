@@ -82,6 +82,11 @@ customized. It is used as-is except that `display` is always forced to `False`,
 keeping preview renders headless. If both are supplied, `quality=` overrides
 the quality in `preview_config`.
 
+Previews start shortly after a control changes. `debounce_s` (default 0.12 s)
+is the pause before a queued preview starts, and `max_wait_s` (default 0.3 s)
+caps how long continuous slider movement can postpone it. `display_width`
+(default 480 pixels) sets the displayed image width.
+
 ## Camera controls
 
 The interactive `camera.width` control applies to either projection. Request
@@ -129,6 +134,15 @@ Namespace strings can expose every applicable registered child, for example
 preserving their first occurrence. A custom `Control(...)` remains leaf-only,
 because one range override cannot be applied meaningfully to heterogeneous
 children.
+
+## Driving a session from code
+
+The widgets are optional conveniences. `session.set_value("camera.width", 25)`
+changes any registered control, visible or not, and queues a preview;
+`session.render_full()` does the same as the **Render full quality** button
+and keeps the `.pov` and `.ini` files beside the output; `await
+session.cancel()` drops pending requests and stops a running POV-Ray process.
+These methods need a running asyncio event loop, as in a notebook.
 
 ## Keeping the result
 

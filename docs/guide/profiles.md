@@ -31,6 +31,18 @@ The profile sections are {class}`~atomic_povray.GeometryDefaults`,
 {class}`~atomic_povray.LabelDefaults`, and
 {class}`~atomic_povray.RenderDefaults`.
 
+## What a profile contains
+
+| Section | Supplies defaults for | Examples |
+| --- | --- | --- |
+| `geometry` ({class}`~atomic_povray.GeometryDefaults`) | {func}`~atomic_povray.get_default_bonds` | `bond_scale`, `hydrogen_bond_max` |
+| `style` ({class}`~atomic_povray.StyleDefaults`) | {class}`~atomic_povray.StyleConfig` | preset and size scales, bond radius, hydrogen-bond style, polyhedron transparency, finishes, `element_overrides` |
+| `scene` ({class}`~atomic_povray.SceneDefaults`) | {class}`~atomic_povray.Camera`, {func}`~atomic_povray.get_default_light`, {func}`~atomic_povray.make_scene` | camera direction, up, width and angle; default-light settings; background color; ambient light |
+| `labels` ({class}`~atomic_povray.LabelDefaults`) | {func}`~atomic_povray.label_atoms` | offset, size, thickness, font, color |
+| `render` ({class}`~atomic_povray.RenderDefaults`) | {class}`~atomic_povray.RenderConfig` | image size, quality, antialiasing, executable, radiosity |
+
+See each class in the API reference for the complete field list.
+
 ## Using a profile
 
 Pass the same profile only to the stages whose defaults it should supply:
@@ -106,7 +118,7 @@ PERSPECTIVE_PROFILE = replace(
 
 `camera_width` sets the horizontal framing width for both orthographic and
 perspective cameras. Set `camera_angle` only when you want an explicit
-field-of-view override; see [Camera](rendering.md#camera).
+field-of-view override; see [Camera](camera-lighting.md#framing-and-projection).
 
 See {repo}`examples/hematite_profile.py` and
 {repo}`notebooks/hematite_profile.py` for matching project-owned profiles used

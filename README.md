@@ -1040,6 +1040,9 @@ scene_path = write_scene(
     width=config.width,
     height=config.height,
     povray_version=config.povray_version,
+    max_trace_level=config.max_trace_level,
+    radiosity=config.radiosity,
+    additional_pov=config.additional_pov,
 )
 ini_path = write_ini(scene_path, "hematite.png", config)
 ```
