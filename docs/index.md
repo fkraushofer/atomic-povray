@@ -34,8 +34,12 @@ manual rendering.
   images
 - [Additional scene primitives](guide/primitives.md), including labels, unit
   cells, arrows, isosurfaces, and custom triangle meshes
-- [Configurable scenes and rendering](guide/rendering.md), including cameras,
-  lighting, transparency, depth effects, fog, and radiosity
+- [Cameras and lighting](guide/camera-lighting.md), including orthographic and
+  perspective cameras, soft area lights, ambient light, and radiosity
+- [Depth cues](guide/depth-cues.md): directional depth shading, fog, and
+  (transparent) backgrounds
+- [Direct rendering or standalone export](guide/rendering.md) with full
+  control over image size, quality, antialiasing, and transparency
 - [Selected-variable interactive previews](guide/interactive.md) with
   asynchronous, headless POV-Ray rendering in Jupyter
 - [Notebook, script, and batch workflows](examples.md) with
@@ -49,6 +53,7 @@ manual rendering.
 installation
 quickstart
 examples
+find-a-feature
 ```
 
 ```{toctree}
@@ -58,6 +63,8 @@ examples
 guide/geometry
 guide/primitives
 guide/styling
+guide/camera-lighting
+guide/depth-cues
 guide/rendering
 guide/profiles
 guide/interactive

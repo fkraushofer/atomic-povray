@@ -271,6 +271,13 @@ triangles. Coplanar environments use a deterministic projected polygon, so
 square-planar coordination is supported. Optional edge cylinders contain only
 true polyhedron edges, not triangulation diagonals across flat faces.
 
+Centers whose ligands cannot form a polyhedron (fewer than three, or all
+collinear) are skipped. By default a warning is emitted; set
+`on_degenerate="ignore"` to skip silently or `"error"` to raise instead. The
+numerical tolerances `position_tolerance`, `rank_tolerance`, and
+`coplanar_angle_tolerance` rarely need changing; see
+{class}`~atomic_povray.CoordinationPolyhedronRule`.
+
 When the desired subset is already known before geometry construction, prefer a
 polyhedron rule's `center_selector`. For example, this builds Fe-centered
 polyhedra only above a Cartesian z coordinate of 20 Å:

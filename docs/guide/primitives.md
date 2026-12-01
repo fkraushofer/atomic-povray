@@ -58,7 +58,10 @@ Returning an empty string suppresses the corresponding label.
 
 Labels use POV-Ray TrueType text with left alignment. The default `timrom.ttf`
 is normally bundled with POV-Ray; pass another font name or path when needed.
-`material=` can replace the simple `color=` setting.
+`material=` can replace the simple `color=` setting. `thickness` sets the
+extrusion depth of the text relative to its `size`. Default label settings,
+including font, size, and color, can be set once in a
+[profile](profiles.md#what-a-profile-contains).
 
 ## Custom primitives
 
